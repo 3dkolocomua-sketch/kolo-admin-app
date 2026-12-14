@@ -1,0 +1,9 @@
+{
+  "appId": "ua.com.kolo3d.admin",
+  "appName": "Kolo Admin",
+  "webDir": "www",
+  "android": { "allowMixedContent": false },
+  "plugins": {
+    "CapacitorHttp": { "enabled": true }
+  }
+}
