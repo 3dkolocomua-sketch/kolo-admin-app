@@ -12,12 +12,16 @@ TABS.stock = function () {
       <button class="tile" id="sOut"><span>➖</span>Списання</button>
       <button class="tile" id="sScan"><span>📷</span>Сканувати</button>
       <button class="tile" id="sLog"><span>📜</span>Журнал</button>
+      <button class="tile" id="sCount"><span>📋</span>Інвентаризація</button>
+      <button class="tile" id="sLabels"><span>🏷</span>QR-наклейки</button>
     </div>
     <div class="card" style="padding:0"><div class="row between" style="padding:14px 14px 4px"><h2 style="margin:0">Закінчується</h2><span class="muted small">≤ ${Settings.load().lowStock} шт</span></div>
       <div id="sLow"><div class="loading"></div></div></div>`;
   $('#sIn').onclick = () => { stockMode = 'in'; push('Прихід партії', () => renderStockPick()); };
   $('#sOut').onclick = () => { stockMode = 'out'; push('Списання', () => renderStockPick()); };
   $('#sLog').onclick = () => push('Журнал складу', renderStockLog);
+  $('#sCount').onclick = () => push('Інвентаризація', renderStocktake);
+  $('#sLabels').onclick = () => push('QR-наклейки', renderLabels);
   $('#sScan').onclick = async () => {
     const code = await scanCode();
     if (!code) return;
@@ -189,11 +193,11 @@ async function renderStockLog() {
     const draw = () => {
       const list = all.filter((e) => logFilter === 'all' || e.type === logFilter).slice(0, 150);
       view.innerHTML = `
-        <div class="chips"><button class="chip" data-f="all">Всі</button><button class="chip" data-f="in">Прихід</button><button class="chip" data-f="out">Списання</button></div>
+        <div class="chips"><button class="chip" data-f="all">Всі</button><button class="chip" data-f="in">Прихід</button><button class="chip" data-f="out">Списання</button><button class="chip" data-f="count">Інвентаризація</button></div>
         ${list.length ? `<div class="list">${list.map((e) => `
           <div class="item"><div class="grow">
             <div class="row between"><span class="title small ellipsis">${esc(e.product)}${e.item ? ` — ${esc(e.item)}` : ''}</span>
-              <b class="${e.type === 'in' ? 'stock-ok' : 'stock-out'}">${e.type === 'in' ? '+' : '−'}${e.d}</b></div>
+              <b class="${e.type === 'in' || (e.type === 'count' && e.d > 0) ? 'stock-ok' : 'stock-out'}">${e.type === 'in' ? '+' + e.d : e.type === 'out' ? '−' + e.d : (e.d > 0 ? '+' : '') + e.d}</b></div>
             <div class="muted small">${fmtDate(e.t)} · ${e.from} → ${e.to}${e.by ? ` · ${esc(e.by)}` : ''}${e.why ? ` · ${esc(e.why)}` : ''}${e.note ? ` · ${esc(e.note)}` : ''}</div>
           </div></div>`).join('')}</div>` : '<div class="empty">Записів ще немає</div>'}`;
       $$('.chip[data-f]').forEach((c) => { c.classList.toggle('on', c.dataset.f === logFilter); c.onclick = () => { logFilter = c.dataset.f; draw(); }; });

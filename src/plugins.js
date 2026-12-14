@@ -5,7 +5,13 @@ import { BackgroundRunner } from '@capacitor/background-runner';
 import { BarcodeScanner } from '@capacitor-mlkit/barcode-scanning';
 import { BiometricAuth } from '@aparajita/capacitor-biometric-auth';
 import { Capacitor, registerPlugin } from '@capacitor/core';
+import { Filesystem, Directory } from '@capacitor/filesystem';
+import { Share } from '@capacitor/share';
+import qrcode from 'qrcode-generator';
+import { jsPDF } from 'jspdf';
 
 const ApkUpdater = registerPlugin('ApkUpdater');
+const KoloWidget = registerPlugin('KoloWidget');
 
-window.Kolo = { App, LocalNotifications, BackgroundRunner, BarcodeScanner, BiometricAuth, Capacitor, ApkUpdater };
+window.Kolo = { App, LocalNotifications, BackgroundRunner, BarcodeScanner, BiometricAuth, Capacitor, ApkUpdater, KoloWidget, Filesystem, Directory, Share };
+window.KoloLibs = { qrcode, jsPDF };

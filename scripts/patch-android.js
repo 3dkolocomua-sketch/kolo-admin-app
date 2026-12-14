@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 
 const run = process.argv[2] || '1';
-const ver = `1.1.${run}`;
+const ver = `1.2.${run}`;
 const A = 'android';
 const edit = (file, fn) => {
   const p = path.join(A, file);
@@ -39,12 +39,25 @@ edit('app/src/main/AndroidManifest.xml', (s) => s
   )
   .replace(
     '</application>',
-    '    <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="barcode_ui"/>\n    </application>',
+    `    <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="barcode_ui"/>
+        <receiver android:name=".KoloWidgetProvider" android:exported="false" android:label="Kolo: продажі">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/kolo_widget_info"/>
+        </receiver>
+    </application>`,
   ));
 
 // Власний плагін оновлення
 const javaDir = path.join(A, 'app/src/main/java/ua/com/kolo3d/admin');
-fs.copyFileSync('native/ApkUpdater.java', path.join(javaDir, 'ApkUpdater.java'));
+for (const f of ['ApkUpdater.java', 'KoloWidgetPlugin.java', 'KoloWidgetProvider.java']) {
+  fs.copyFileSync(path.join('native', f), path.join(javaDir, f));
+}
+for (const dir of fs.readdirSync('native/res')) {
+  fs.mkdirSync(path.join(A, 'app/src/main/res', dir), { recursive: true });
+  for (const f of fs.readdirSync(path.join('native/res', dir))) {
+    fs.copyFileSync(path.join('native/res', dir, f), path.join(A, 'app/src/main/res', dir, f));
+  }
+}
 edit('app/src/main/java/ua/com/kolo3d/admin/MainActivity.java', (s) => s.replace(
   'public class MainActivity extends BridgeActivity {}',
   `import android.os.Bundle;
@@ -53,6 +66,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(ApkUpdater.class);
+        registerPlugin(KoloWidgetPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }`));

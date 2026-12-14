@@ -14,7 +14,7 @@ function productRow(p) {
         ${stockLabel(p)}
       </div>
     </div>
-    <div class="price small">${p.price ? money(p.price) : ''}</div></div>`;
+    <div class="price small money">${p.price ? money(p.price) : ''}</div></div>`;
 }
 
 TABS.products = function () {
@@ -117,11 +117,12 @@ async function renderProduct(id, focusVar = null) {
       </div>
       ${isVar ? '<div class="card" style="padding:0"><h2 style="padding:14px 14px 0">Варіації</h2><div id="vars"><div class="loading">Завантаження…</div></div></div>' : `
       <div class="card" id="pEdit">
-        <h2>Ціна</h2>
+        <div class="money"><h2>Ціна</h2>
         <div class="btns">
           <div class="field"><label>Звичайна, ₴</label><input type="number" inputmode="decimal" id="pReg" value="${esc(p.regular_price)}"></div>
           <div class="field"><label>Зі знижкою, ₴</label><input type="number" inputmode="decimal" id="pSale" value="${esc(p.sale_price)}" placeholder="—"></div>
         </div>
+        ${can('cost') ? `<div class="field"><label>Собівартість 1 шт, ₴ <span class="muted">(бачите лише ви)</span></label><input type="number" inputmode="decimal" id="pCost" value="${esc(metaVal(p, 'kolo_cost') || '')}" placeholder="—"></div>` : ''}</div>
         <h2>Склад</h2>
         ${stockEditor('p', p)}
         <button class="btn mt" id="pSave">Зберегти</button>
@@ -134,7 +135,7 @@ async function renderProduct(id, focusVar = null) {
       $('#pSave').onclick = async () => {
         const btn = $('#pSave'); btn.disabled = true;
         try {
-          await api(`/products/${id}`, { method: 'PUT', body: { regular_price: $('#pReg').value, sale_price: $('#pSale').value, ...readStock(root, 'p') } });
+          await api(`/products/${id}`, { method: 'PUT', body: { ...(can('prices') ? { regular_price: $('#pReg').value, sale_price: $('#pSale').value } : {}), ...(can('cost') && $('#pCost') ? { meta_data: [{ key: 'kolo_cost', value: $('#pCost').value }] } : {}), ...readStock(root, 'p') } });
           invalidateInventory(); toast('Збережено'); renderProduct(id);
         } catch (e) { toast(e.message, true); btn.disabled = false; }
       };
@@ -154,10 +155,11 @@ async function loadVariations(p, focusVar) {
       return `<div class="var ${v.id === focusVar ? 'focus' : ''}" data-var="${v.id}">
         <div class="row between"><div class="name">${esc(label)}</div><div class="small">${stockLabel(v)}</div></div>
         ${v.sku ? `<div class="muted small" style="margin:-4px 0 8px">${esc(v.sku)}</div>` : ''}
-        <div class="btns">
+        <div class="btns money">
           <div class="field" style="margin:0"><label>Ціна, ₴</label><input class="price" type="number" inputmode="decimal" data-f="reg" value="${esc(v.regular_price)}"></div>
           <div class="field" style="margin:0"><label>Знижка, ₴</label><input class="price" type="number" inputmode="decimal" data-f="sale" value="${esc(v.sale_price)}" placeholder="—"></div>
         </div>
+        ${can('cost') ? `<div class="field mt" style="margin-bottom:0"><label>Собівартість, ₴</label><input class="price" type="number" inputmode="decimal" data-f="cost" value="${esc(metaVal(v, 'kolo_cost') || '')}" placeholder="—"></div>` : ''}
         <div class="mt">${stockEditor('v' + v.id, v)}</div>
         <button class="btn small dark mt" data-save style="width:100%">Зберегти варіацію</button></div>`;
     }).join('');
@@ -167,7 +169,7 @@ async function loadVariations(p, focusVar) {
       $('[data-save]', row).onclick = async (e) => {
         const btn = e.currentTarget; btn.disabled = true;
         try {
-          await api(`/products/${p.id}/variations/${vid}`, { method: 'PUT', body: { regular_price: $('[data-f=reg]', row).value, sale_price: $('[data-f=sale]', row).value, ...readStock(row, 'v' + vid) } });
+          await api(`/products/${p.id}/variations/${vid}`, { method: 'PUT', body: { ...(can('prices') ? { regular_price: $('[data-f=reg]', row).value, sale_price: $('[data-f=sale]', row).value } : {}), ...(can('cost') ? { meta_data: [{ key: 'kolo_cost', value: $('[data-f=cost]', row).value }] } : {}), ...readStock(row, 'v' + vid) } });
           invalidateInventory(); toast('Варіацію збережено');
         } catch (err) { toast(err.message, true); }
         btn.disabled = false;

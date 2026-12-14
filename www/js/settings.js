@@ -1,7 +1,7 @@
 /* Налаштування */
 'use strict';
 
-TABS.settings = function () {
+function renderSettings() {
   const c = Settings.load();
   const first = !Settings.ok();
   view.innerHTML = `
@@ -46,6 +46,9 @@ TABS.settings = function () {
         <div class="stepper"><button data-ls="-1">−</button><input id="sLow" type="number" value="${c.lowStock}"><button data-ls="1">+</button></div></div>
     </div>
     ${updateSettingsCard()}
+    ${can('settings') ? `<div class="card"><h2>PIN власника</h2>
+      <div class="muted small">Потрібен, щоб вийти з режиму «Менеджер» / «Комірник» і відкрити налаштування. Залиште порожнім, якщо не потрібно.</div>
+      <div class="field mt"><input id="sPin" type="password" inputmode="numeric" maxlength="8" placeholder="Напр. 4 цифри" value="${esc(c.ownerPin)}"></div></div>` : ''}
     <button class="btn ghost" id="sLogout">Відʼєднати магазин</button>`}
     <div class="center muted small mt">Kolo Admin v${APP_VERSION}</div>`;
 
@@ -69,6 +72,7 @@ TABS.settings = function () {
   };
   if (first) return;
 
+  const pinEl = $('#sPin'); if (pinEl) pinEl.onchange = (e) => { Settings.patch({ ownerPin: e.target.value.trim() }); toast('PIN збережено'); };
   $('#sStaff').onchange = (e) => { Settings.patch({ staff: e.target.value.trim() }); toast('Збережено'); };
   $('#goNp').onclick = () => push('Нова Пошта', renderNpSettings);
   bindUpdateSettings();
@@ -116,5 +120,59 @@ TABS.settings = function () {
     Settings.save({ theme: keep.theme, staff: keep.staff, np: keep.np, url: keep.url, updToken: keep.updToken });
     await syncRunnerConfig(true);
     showTab('settings');
+  };
+};
+
+/* Вкладка «Ще»: меню розділів */
+TABS.settings = function () {
+  if (!Settings.ok()) return renderSettings();
+  const c = Settings.load();
+  const r = role();
+  const counting = !!Count.load();
+  const items = [
+    ['newOrder', '➕', 'Нове замовлення', 'Instagram, Telegram, телефон', true],
+    ['customers', '👥', 'Клієнти', 'Історія, нотатки, постійні покупці', can('customers')],
+    ['reviews', '⭐', 'Відгуки', '<span id="rvBadge">модерація відгуків</span>', true],
+    ['coupons', '🎁', 'Промокоди', 'Створити знижку клієнту', can('coupons')],
+    ['templates', '💬', 'Шаблони повідомлень', 'Відправлено, оплата, подяка…', true],
+    ['deliveries', '🚚', 'Доставки НП', 'Автостатуси, відмови, не забрали', true],
+    ['registry', '🗂', 'Реєстр відправлень НП', 'Один документ на всі ТТН', true],
+    ['labels', '🏷', 'QR-наклейки', 'PDF для друку на котушки', true],
+    ['stocktake', '📋', 'Інвентаризація', counting ? '<span class="stock-low">триває — продовжити</span>' : 'Перерахунок складу сканером', true],
+    ['settings', '⚙️', 'Налаштування', 'Магазин, Нова Пошта, сповіщення, оновлення', true],
+  ];
+  view.innerHTML = `
+    <div class="card row between"><div><div class="muted small">Режим</div><div class="title">${esc(r.name)}${c.staff ? ` · ${esc(c.staff)}` : ''}</div></div>
+      <button class="btn small ghost" id="roleBtn">Змінити</button></div>
+    <div class="list">${items.filter((i) => i[4]).map(([id, ic, t, sub]) => `<div class="item tap" data-go="${id}">
+      <div class="menu-ic">${ic}</div><div class="grow"><div class="title">${t}</div><div class="muted small">${sub}</div></div><span class="muted">›</span></div>`).join('')}</div>
+    <div class="center muted small mt">Kolo Admin v${APP_VERSION}</div>`;
+  const go = {
+    newOrder: () => push('Нове замовлення', () => renderNewOrder({})),
+    customers: () => push('Клієнти', renderCustomers),
+    reviews: () => push('Відгуки', renderReviews),
+    coupons: () => push('Промокоди', renderCoupons),
+    templates: () => push('Шаблони повідомлень', renderTemplates),
+    deliveries: () => { if (!Settings.load().np.key) return push('Нова Пошта', renderNpSettings); push('Доставки НП', renderDeliveries); },
+    registry: () => { if (!Settings.load().np.key) return push('Нова Пошта', renderNpSettings); push('Реєстр НП', renderRegistry); },
+    labels: () => push('QR-наклейки', renderLabels),
+    stocktake: () => push('Інвентаризація', renderStocktake),
+    settings: async () => { if (!can('settings') && !(await askOwnerPin('PIN власника для налаштувань'))) return; push('Налаштування', renderSettings); },
+  };
+  $$('[data-go]').forEach((el) => el.onclick = () => go[el.dataset.go]());
+  pendingReviewsCount().then((n) => { const b = $('#rvBadge'); if (b && n) b.innerHTML = `<span class="stock-low">${n} на модерації</span>`; });
+  $('#roleBtn').onclick = () => {
+    showSheet(`<h2>Режим роботи</h2><div class="muted small">Обмежує, що бачить співробітник на цьому телефоні</div>
+      <div class="tpl-list mt">${Object.entries(ROLES).map(([k, v]) => `<button data-role="${k}" class="${k === c.role ? 'on' : ''}"><b>${v.name}</b><br><span class="muted small">${
+        k === 'owner' ? 'усе, включно з прибутком і налаштуваннями' : k === 'manager' ? 'замовлення, клієнти, ціни, промокоди — без собівартості й налаштувань' : 'склад, збірка замовлень, ТТН — без грошей і цін'}</span></button>`).join('')}</div>`);
+    $$('[data-role]').forEach((b) => b.onclick = async () => {
+      const to = b.dataset.role;
+      if (to === c.role) return hideSheet();
+      if (c.role !== 'owner' && !(await askOwnerPin('PIN власника, щоб змінити режим'))) return;
+      if (to !== 'owner' && !Settings.load().ownerPin) toast('Порада: задайте PIN власника в Налаштуваннях, інакше режим можна змінити без PIN');
+      Settings.patch({ role: to });
+      applyRole(); hideSheet(); syncRunnerConfig(false);
+      showTab('settings');
+    });
   };
 };

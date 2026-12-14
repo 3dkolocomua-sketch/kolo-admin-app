@@ -57,7 +57,8 @@ function openExternal(url) {
 /* ---------- settings ---------- */
 const DEFAULTS = {
   url: 'https://3dkolo.com.ua', ck: '', cs: '', qauth: false,
-  staff: '', theme: 'auto', updToken: '', updCheckedAt: 0, updSkip: 0, lock: false, notify: true, notifyPaid: true, lowStock: 3,
+  staff: '', theme: 'auto', updToken: '', updCheckedAt: 0, updSkip: 0,
+  role: 'owner', ownerPin: '', payDetails: '', npAuto: true, npAutoComplete: true, labelFormat: 'a4-3x8', lock: false, notify: true, notifyPaid: true, lowStock: 3,
   np: {
     key: '', senderRef: '', contactRef: '', senderPhone: '', senderName: '',
     cityRef: '', cityName: '', whRef: '', whName: '',
@@ -75,6 +76,24 @@ const Settings = {
   patch(p) { const c = this.load(); const n = { ...c, ...p, np: { ...c.np, ...(p.np || {}) } }; this.save(n); return n; },
   ok() { const c = this.load(); return !!(c.url && c.ck && c.cs); },
 };
+
+/* ---------- ролі співробітників ---------- */
+const ROLES = {
+  owner: { name: 'Власник', money: true, cost: true, prices: true, coupons: true, settings: true, customers: true },
+  manager: { name: 'Менеджер', money: true, cost: false, prices: true, coupons: true, settings: false, customers: true },
+  storekeeper: { name: 'Комірник', money: false, cost: false, prices: false, coupons: false, settings: false, customers: false },
+};
+const role = () => ROLES[Settings.load().role] || ROLES.owner;
+const can = (perm) => !!role()[perm];
+function applyRole() { document.body.classList.toggle('no-money', !can('money')); }
+async function askOwnerPin(reason = 'Потрібен PIN власника') {
+  const pin = Settings.load().ownerPin;
+  if (!pin) return true;
+  const v = prompt(reason);
+  if (v === pin) return true;
+  if (v !== null) toast('Невірний PIN', true);
+  return false;
+}
 
 /* ---------- theme ---------- */
 function applyTheme() {
@@ -218,6 +237,7 @@ async function loadInventory(force = false) {
             label: (v.attributes || []).map((a) => a.option).join(' · ') || `#${v.id}`,
             sku: v.sku || '', gtin: v.global_unique_id || '', manage_stock: v.manage_stock === true,
             stock_quantity: v.stock_quantity, stock_status: v.stock_status, price: v.price,
+            cost: Number(metaVal(v, 'kolo_cost') || metaVal(p, 'kolo_cost') || 0),
             image: v.image?.src || p.images?.[0]?.src || '',
           });
         }
@@ -226,6 +246,7 @@ async function loadInventory(force = false) {
           key: `${p.id}`, productId: p.id, variationId: null, product: p.name, label: '',
           sku: p.sku || '', gtin: p.global_unique_id || '', manage_stock: !!p.manage_stock,
           stock_quantity: p.stock_quantity, stock_status: p.stock_status, price: p.price,
+          cost: Number(metaVal(p, 'kolo_cost') || 0),
           image: p.images?.[0]?.src || '',
         });
       }
@@ -237,6 +258,7 @@ async function loadInventory(force = false) {
   try { return await inventoryP; } finally { inventoryP = null; }
 }
 const invalidateInventory = () => { inventoryAt = 0; };
+const itemByIds = (inv, pid, vid) => inv.items.find((i) => i.productId === Number(pid) && (vid ? i.variationId === Number(vid) : !i.variationId));
 const itemTitle = (it) => it.label ? `${it.product} — ${it.label}` : it.product;
 function isLow(it, thr = Settings.load().lowStock) {
   if (it.stock_status === 'outofstock') return true;
@@ -257,7 +279,7 @@ function stockLabel(p) {
 /* ---------- navigation ---------- */
 const stack = [];
 let currentTab = 'dashboard';
-const TAB_TITLES = { dashboard: 'Огляд', orders: 'Замовлення', products: 'Товари', stock: 'Склад', settings: 'Налаштування' };
+const TAB_TITLES = { dashboard: 'Огляд', orders: 'Замовлення', products: 'Товари', stock: 'Склад', settings: 'Ще' };
 const TABS = {};
 
 function renderTop() {
@@ -309,9 +331,11 @@ async function syncRunnerConfig(resetCursor = false) {
   try {
     await P.BackgroundRunner.dispatchEvent({
       label: RUNNER_LABEL, event: 'setConfig',
-      details: { enabled: !!(c.notify && Settings.ok()), notifyPaid: c.notifyPaid, base: c.url.replace(/\/+$/, ''), auth: a.header, q: a.query, resetCursor },
+      details: { enabled: !!(c.notify && Settings.ok()), notifyPaid: c.notifyPaid, base: c.url.replace(/\/+$/, ''), auth: a.header, q: a.query, resetCursor, np: { key: c.np.key, auto: !!c.npAuto, complete: !!c.npAutoComplete } },
     });
   } catch (e) { console.warn('runner config', e); }
+  // віджет на головному екрані
+  if (P.KoloWidget) P.KoloWidget.setConfig({ base: c.url.replace(/\/+$/, ''), auth: a.header, q: a.query, money: can('money') }).catch(() => {});
 }
 async function ensureNotifyPermission() {
   if (!isNative || !P.LocalNotifications) return true;
@@ -357,6 +381,8 @@ async function scanCode() {
 async function findByCode(code) {
   const inv = await loadInventory();
   const c = String(code).trim().toLowerCase();
+  const m = c.match(/^kolo:(\d+)(?::(\d+))?$/);
+  if (m) return inv.items.find((it) => it.productId === Number(m[1]) && (m[2] ? it.variationId === Number(m[2]) : true));
   return inv.items.find((it) => it.sku.toLowerCase() === c || (it.gtin && it.gtin.toLowerCase() === c))
     || inv.items.find((it) => it.sku && c.includes(it.sku.toLowerCase()));
 }

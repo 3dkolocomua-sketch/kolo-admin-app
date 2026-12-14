@@ -299,6 +299,7 @@ function renderNpSettings() {
       desc: $('#nDesc').value.trim(), notifyCustomer: $('#nNotify').checked,
     } });
     toast('Налаштування НП збережено');
+    syncRunnerConfig(false);
     back();
   };
 }

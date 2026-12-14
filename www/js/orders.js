@@ -12,7 +12,7 @@ function orderRow(o) {
       <div class="row between"><span class="title">#${esc(o.number)}${ttn}</span>${badge(o.status)}</div>
       <div class="row between small" style="margin-top:4px">
         <span class="muted ellipsis">${esc(name)} · ${qty} шт · ${fmtDate(o.date_created)}</span>
-        <span class="price">${money(o.total, o.currency)}</span>
+        <span class="price money">${money(o.total, o.currency)}</span>
       </div>
     </div></div>`;
 }
@@ -28,7 +28,8 @@ TABS.orders = async function () {
       <button class="chip" data-s="any">Всі</button>
       ${list.map((s) => `<button class="chip" data-s="${esc(s.slug)}">${esc(s.name)}${s.total ? `<b>${s.total}</b>` : ''}</button>`).join('')}
     </div>
-    <div id="oList"></div>`;
+    <div id="oList"></div>
+    <button class="fab" id="oNew" aria-label="Нове замовлення">+</button>`;
   $$('#oChips .chip').forEach((c) => {
     c.classList.toggle('on', c.dataset.s === ordersState.status);
     c.onclick = () => { ordersState.status = c.dataset.s; $$('#oChips .chip').forEach((x) => x.classList.toggle('on', x === c)); loadOrders(true); };
@@ -36,6 +37,7 @@ TABS.orders = async function () {
   $('#oChips .chip.on')?.scrollIntoView({ inline: 'center', block: 'nearest' });
   let t;
   $('#oSearch').oninput = (e) => { clearTimeout(t); t = setTimeout(() => { ordersState.search = e.target.value.trim(); loadOrders(true); }, 450); };
+  $('#oNew').onclick = () => push('Нове замовлення', () => renderNewOrder({}));
   loadOrders(true);
 };
 
@@ -111,7 +113,7 @@ async function renderOrder(id) {
 
     view.innerHTML = `
       <div class="card">
-        <div class="row between"><div><div style="font-size:21px;font-weight:700">${money(o.total, o.currency)}</div>
+        <div class="row between"><div><div style="font-size:21px;font-weight:700" class="money">${money(o.total, o.currency)}</div>
           <div class="muted small">${fmtDate(o.date_created)}</div></div>${badge(o.status)}</div>
         ${doneBy || doneAt ? `<div class="done-by mt">✓ Виконано${doneBy ? ` — <b>${esc(doneBy)}</b>` : ''}${doneAt ? `, ${fmtDate(doneAt)}` : ''}</div>` : ''}
         <div class="field mt" style="margin-bottom:0"><label>Змінити статус</label>
@@ -123,6 +125,9 @@ async function renderOrder(id) {
         <h2>Покупець</h2>
         <div class="title">${esc(name || 'Гість')}</div>
         ${phone ? `<div class="muted small">${esc(phone)}</div>${messengerLinks(phone)}` : ''}
+        <div class="link-row"><button class="pill" id="msgBtn">💬 Шаблон повідомлення</button>${can('customers') ? '<button class="pill" id="custBtn">👤 Картка клієнта</button>' : ''}</div>
+        ${metaVal(o, 'kolo_reminded_at') ? `<div class="muted small mt">Нагадування про оплату: ${fmtDate(metaVal(o, 'kolo_reminded_at'))}</div>` : ''}
+        ${metaVal(o, 'kolo_source') ? `<div class="muted small mt">Джерело: ${esc(metaVal(o, 'kolo_source'))}${metaVal(o, 'kolo_created_by') ? ` · створив ${esc(metaVal(o, 'kolo_created_by'))}` : ''}</div>` : ''}
         ${b.email ? `<div class="mt small"><a href="mailto:${esc(b.email)}">✉️ ${esc(b.email)}</a></div>` : ''}
         ${o.customer_note ? `<div class="note cust mt">💬 ${esc(o.customer_note)}</div>` : ''}
       </div>
@@ -161,10 +166,10 @@ async function renderOrder(id) {
           <div class="item">
             <div class="thumb" style="${i.image?.src ? `background-image:url('${esc(i.image.src)}')` : ''}"></div>
             <div class="grow"><div class="title small">${esc(i.name)}</div>
-              <div class="muted small">${i.sku ? `${esc(i.sku)} · ` : ''}${i.quantity} × ${money(i.price, o.currency)}</div></div>
-            <div class="price">${money(i.total, o.currency)}</div>
+              <div class="muted small">${i.sku ? `${esc(i.sku)} · ` : ''}${i.quantity} шт<span class="money"> × ${money(i.price, o.currency)}</span></div></div>
+            <div class="price money">${money(i.total, o.currency)}</div>
           </div>`).join('')}
-        <div style="padding:10px 14px 14px"><dl class="kv">
+        <div style="padding:10px 14px 14px" class="money"><dl class="kv">
           ${Number(o.discount_total) ? `<dt>Знижка</dt><dd>−${money(o.discount_total, o.currency)}</dd>` : ''}
           ${Number(o.shipping_total) ? `<dt>Доставка</dt><dd>${money(o.shipping_total, o.currency)}</dd>` : ''}
           <dt><b>Разом</b></dt><dd><b>${money(o.total, o.currency)}</b></dd></dl></div>
@@ -182,6 +187,8 @@ async function renderOrder(id) {
     $$('[data-copy]').forEach((btn) => btn.onclick = () => copyText(btn.dataset.copy));
     $$('[data-print]').forEach((btn) => btn.onclick = () => openExternal(NP.printUrl(btn.dataset.print, btn.dataset.kind)));
     $('#copyShip').onclick = () => copyText(shipText);
+    $('#msgBtn').onclick = () => openMessageSheet(o, ttns.length ? 'sent' : (o.date_paid ? null : 'pay'));
+    const cb = $('#custBtn'); if (cb) cb.onclick = () => openCustomerFromOrder(o);
     $('#assemble').onclick = () => push(`Збірка #${o.number}`, () => renderAssembly(o));
     const mk = $('#mkTtn'); if (mk) mk.onclick = () => openCreateTTN(o);
 

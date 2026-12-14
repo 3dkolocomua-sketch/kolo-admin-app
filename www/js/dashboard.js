@@ -22,15 +22,18 @@ function barChart(points) {
 
 TABS.dashboard = async function () {
   view.innerHTML = `
-    <div class="seg" id="period">
+    <div class="seg money" id="period">
       <button data-p="today">Сьогодні</button><button data-p="week">7 днів</button><button data-p="month">30 днів</button>
     </div>
-    <div id="dashStats"><div class="loading">Завантаження…</div></div>
-    <div class="card"><h2>Продажі по днях</h2><div id="dashChart"><div class="loading"></div></div></div>
+    <div id="dashStats" class="money"><div class="loading">Завантаження…</div></div>
+    <div class="card money"><h2>Продажі по днях</h2><div id="dashChart"><div class="loading"></div></div></div>
     <div class="card" style="padding:0">
       <h2 style="padding:14px 14px 0">Потребують обробки</h2>
       <div id="dashOrders"><div class="loading">Завантаження…</div></div>
     </div>
+    <div id="dashNp"></div>
+    <div id="dashUnpaid"></div>
+    ${can('cost') ? '<div class="card" id="profitCard"><h2>Прибуток <span class="sub">за період</span></h2><div id="dashProfit"><div class="loading"></div></div></div>' : ''}
     <div class="card"><h2>Статуси замовлень</h2><div class="chips wrap" id="dashStatuses"></div></div>
     <div class="card" id="lowCard"><h2>Закінчується <span class="sub">≤ ${Settings.load().lowStock} шт</span></h2><div id="dashLow"><div class="loading"></div></div></div>
     <div class="card"><h2>Топ продажів <span class="sub" id="topSub"></span></h2><div id="dashTop"><div class="loading"></div></div></div>`;
@@ -53,6 +56,9 @@ TABS.dashboard = async function () {
       <div class="stat"><div class="v">${orders}</div><div class="l">Замовлень</div></div>
       <div class="stat"><div class="v">${orders ? money(sales / orders) : '—'}</div><div class="l">Середній чек</div></div>
       <div class="stat"><div class="v">${Number(r?.total_items || 0)}</div><div class="l">Продано одиниць</div></div></div>`;
+    if (dashPeriod === 'today' && P.KoloWidget && isNative) {
+      P.KoloWidget.setData({ sales: money(sales).replace(/,\d+/, ''), orders, processing: (statusList || []).find((x) => x.slug === 'processing')?.total || 0 }).catch(() => {});
+    }
   }).catch((e) => { $('#dashStats').innerHTML = `<div class="card error small">${esc(e.message)}</div>`; });
 
   const chartP = api('/reports/sales', { params: { date_min: ymd(chartFrom), date_max: ymd(now) } }).then(({ data }) => {
@@ -86,7 +92,18 @@ TABS.dashboard = async function () {
     const b = $('#lowAll'); if (b) b.onclick = () => { showTab('stock'); openLowStock(); };
   }).catch((e) => { $('#dashLow').innerHTML = `<div class="error small">${esc(e.message)}</div>`; });
 
-  const topP = (async () => {
+  // проблеми з доставкою (з останньої перевірки НП)
+  $('#dashNp').innerHTML = problemsCard();
+  bindOrderRows($('#dashNp'));
+
+  const unpaidP = fetchUnpaid().then((list) => {
+    if (!list.length) return;
+    $('#dashUnpaid').innerHTML = `<div class="card tap" id="unpaidCard"><div class="row between"><h2 style="margin:0">💳 Не оплачені понад добу</h2><span class="badge st-pending">${list.length}</span></div>
+      <div class="muted small mt">${list.slice(0, 3).map((o) => `#${esc(o.number)} ${esc(o.billing?.first_name || '')}`).join(', ')}${list.length > 3 ? '…' : ''} — натисніть, щоб нагадати</div></div>`;
+    $('#unpaidCard').onclick = () => push('Не оплачені', renderUnpaid);
+  }).catch(() => {});
+
+  const topP = Promise.allSettled([statsP, chartP, statusP, ordersP]).then(async () => {
     const orders = await apiAll('/orders', { status: 'processing,completed,on-hold', after: from.toISOString().slice(0, 10) + 'T00:00:00' }, 5);
     const agg = new Map();
     for (const o of orders) for (const li of o.line_items || []) {
@@ -101,7 +118,26 @@ TABS.dashboard = async function () {
     $('#dashTop').innerHTML = top.length ? top.map((t) => `
       <div class="toprow"><div class="row between small"><span class="ellipsis grow">${esc(t.name)}</span><b>${t.qty} шт</b></div>
       <div class="meter"><span style="width:${(t.qty / max) * 100}%"></span></div></div>`).join('') : '<div class="muted small">Продажів за період немає</div>';
-  })().catch((e) => { $('#dashTop').innerHTML = `<div class="error small">${esc(e.message)}</div>`; });
 
-  await Promise.allSettled([statsP, chartP, statusP, ordersP, lowP, topP]);
+    if (can('cost') && $('#dashProfit')) {
+      const inv = await loadInventory();
+      let revenue = 0, cost = 0, missing = new Set();
+      for (const o of orders) for (const li of o.line_items || []) {
+        const it = itemByIds(inv, li.product_id, li.variation_id || null);
+        revenue += Number(li.total || 0);
+        if (it && it.cost) cost += it.cost * Number(li.quantity || 0);
+        else { missing.add(li.name); cost += 0; }
+      }
+      const profit = revenue - cost;
+      $('#dashProfit').innerHTML = missing.size === 0 || cost > 0 ? `
+        <div class="row between"><span class="muted">Виручка (товари)</span><b>${money(revenue)}</b></div>
+        <div class="row between"><span class="muted">Собівартість</span><b>−${money(cost)}</b></div>
+        <div class="row between mt" style="font-size:18px"><span>Прибуток</span><b class="stock-ok">${money(profit)}</b></div>
+        <div class="muted small">Маржа ${revenue ? Math.round((profit / revenue) * 100) : 0}% · без урахування доставки й реклами</div>
+        ${missing.size ? `<div class="note cust small mt">Без собівартості: ${[...missing].slice(0, 3).map(esc).join(', ')}${missing.size > 3 ? ` і ще ${missing.size - 3}` : ''}. Вкажіть її в картці товару — інакше прибуток завищений.</div>` : ''}`
+        : '<div class="muted small">Вкажіть собівартість у картках товарів (Товари → товар → «Собівартість»), і тут зʼявиться прибуток і маржа.</div>';
+    }
+  }).catch((e) => { $('#dashTop').innerHTML = `<div class="error small">${esc(e.message)}</div>`; });
+
+  await Promise.allSettled([statsP, chartP, statusP, ordersP, lowP, topP, unpaidP]);
 };

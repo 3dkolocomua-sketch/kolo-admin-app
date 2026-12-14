@@ -2,6 +2,7 @@
 'use strict';
 
 applyTheme();
+applyRole();
 
 $$('#tabbar button').forEach((b) => b.onclick = () => showTab(b.dataset.tab));
 $('#backBtn').onclick = back;
@@ -32,7 +33,7 @@ if (P.App) {
   P.App.addListener('pause', () => { pausedAt = Date.now(); });
   P.App.addListener('resume', async () => {
     if (Settings.load().lock && Date.now() - pausedAt > 60 * 1000) { unlocked = false; await requireUnlock(); }
-    if (Settings.ok()) { statusList = null; refresh(); pollForeground(); autoCheckUpdate(); }
+    if (Settings.ok()) { statusList = null; refresh(); pollForeground(); autoCheckUpdate(); autoSyncDeliveries(); }
   });
 }
 
@@ -45,4 +46,5 @@ if (P.App) {
   }
   setInterval(pollForeground, 60 * 1000);
   setTimeout(autoCheckUpdate, 2500);
+  setTimeout(autoSyncDeliveries, 6000);
 })();

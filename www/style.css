@@ -252,3 +252,21 @@ ol.steps li { margin-bottom: 6px; }
 .progress { height: 8px; border-radius: 5px; background: var(--soft2); margin-top: 14px; overflow: hidden; }
 .progress span { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
 details summary { color: var(--accent); cursor: pointer; }
+
+/* ---- v1.2 ---- */
+body.no-money .money { display: none !important; }
+.fab { position: fixed; right: 16px; bottom: calc(82px + var(--safe-bottom)); width: 56px; height: 56px; border-radius: 18px; border: 0; background: var(--accent); color: #fff; font-size: 30px; line-height: 1; box-shadow: 0 6px 18px rgba(232,87,42,.35); z-index: 9; }
+.menu-ic { width: 36px; height: 36px; border-radius: 10px; background: var(--soft); display: grid; place-items: center; font-size: 18px; flex: none; }
+.tpl-list { display: flex; flex-direction: column; gap: 8px; }
+.tpl-list button { text-align: left; border: 1px solid var(--line); background: var(--card); border-radius: 12px; padding: 12px 14px; font-size: 15px; }
+.tpl-list button.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.send-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.send-grid .pill { justify-content: center; padding: 10px 4px; }
+.sticky-bottom { position: sticky; bottom: calc(76px + var(--safe-bottom)); padding-top: 8px; z-index: 5; }
+.stack-open .sticky-bottom, body:has(.tabbar.hidden) .sticky-bottom { bottom: calc(10px + var(--safe-bottom)); }
+.stars { color: #f5a623; letter-spacing: 1px; }
+.pill.ok { color: var(--ok); border-color: var(--ok); }
+.pill.bad { color: var(--bad); border-color: var(--bad); }
+.btn.big { padding: 18px; font-size: 17px; }
+label.item { cursor: pointer; }
+.tap { cursor: pointer; }
