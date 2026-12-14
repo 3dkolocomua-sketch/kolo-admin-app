@@ -45,6 +45,7 @@ TABS.settings = function () {
       <div class="row between"><span>Поріг «закінчується», шт</span>
         <div class="stepper"><button data-ls="-1">−</button><input id="sLow" type="number" value="${c.lowStock}"><button data-ls="1">+</button></div></div>
     </div>
+    ${updateSettingsCard()}
     <button class="btn ghost" id="sLogout">Відʼєднати магазин</button>`}
     <div class="center muted small mt">Kolo Admin v${APP_VERSION}</div>`;
 
@@ -70,6 +71,7 @@ TABS.settings = function () {
 
   $('#sStaff').onchange = (e) => { Settings.patch({ staff: e.target.value.trim() }); toast('Збережено'); };
   $('#goNp').onclick = () => push('Нова Пошта', renderNpSettings);
+  bindUpdateSettings();
 
   const notifyChanged = async () => {
     const notify = $('#sNotify').checked, notifyPaid = $('#sNotifyPaid').checked;
@@ -111,7 +113,7 @@ TABS.settings = function () {
   $('#sLogout').onclick = async () => {
     if (!confirm('Видалити ключі магазину з цього телефона?')) return;
     const keep = Settings.load();
-    Settings.save({ theme: keep.theme, staff: keep.staff, np: keep.np, url: keep.url });
+    Settings.save({ theme: keep.theme, staff: keep.staff, np: keep.np, url: keep.url, updToken: keep.updToken });
     await syncRunnerConfig(true);
     showTab('settings');
   };

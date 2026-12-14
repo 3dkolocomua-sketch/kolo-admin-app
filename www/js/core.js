@@ -57,7 +57,7 @@ function openExternal(url) {
 /* ---------- settings ---------- */
 const DEFAULTS = {
   url: 'https://3dkolo.com.ua', ck: '', cs: '', qauth: false,
-  staff: '', theme: 'auto', lock: false, notify: true, notifyPaid: true, lowStock: 3,
+  staff: '', theme: 'auto', updToken: '', updCheckedAt: 0, updSkip: 0, lock: false, notify: true, notifyPaid: true, lowStock: 3,
   np: {
     key: '', senderRef: '', contactRef: '', senderPhone: '', senderName: '',
     cityRef: '', cityName: '', whRef: '', whName: '',

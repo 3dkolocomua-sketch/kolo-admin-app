@@ -24,6 +24,7 @@ async function pollForeground() {
 if (P.App) {
   P.App.addListener('backButton', () => {
     if (!$('#lock').hidden) { P.App.exitApp(); return; }
+    if (!$('#sheet').hidden) { hideSheet(); return; }
     if (back()) return;
     if (currentTab !== 'dashboard' && Settings.ok()) { showTab('dashboard'); return; }
     P.App.exitApp();
@@ -31,7 +32,7 @@ if (P.App) {
   P.App.addListener('pause', () => { pausedAt = Date.now(); });
   P.App.addListener('resume', async () => {
     if (Settings.load().lock && Date.now() - pausedAt > 60 * 1000) { unlocked = false; await requireUnlock(); }
-    if (Settings.ok()) { statusList = null; refresh(); pollForeground(); }
+    if (Settings.ok()) { statusList = null; refresh(); pollForeground(); autoCheckUpdate(); }
   });
 }
 
@@ -43,4 +44,5 @@ if (P.App) {
     if (Settings.load().notify) ensureNotifyPermission();
   }
   setInterval(pollForeground, 60 * 1000);
+  setTimeout(autoCheckUpdate, 2500);
 })();

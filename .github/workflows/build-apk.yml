@@ -54,9 +54,13 @@ jobs:
           name: Kolo-Admin-${{ env.VER }}
           path: Kolo-Admin-*.apk
 
+      - name: Release notes
+        run: git log -1 --format=%B | grep -v -E '^(Co-Authored-By|Claude-Session):' > notes.txt
+
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ env.VER }}
           name: Kolo Admin ${{ env.VER }}
           files: Kolo-Admin-*.apk
+          body_path: notes.txt

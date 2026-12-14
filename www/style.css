@@ -241,3 +241,14 @@ ol.steps li { margin-bottom: 6px; }
 .lock h2 { margin: 0; }
 .lock p { color: rgba(255,255,255,.6); margin: 0 0 18px; }
 .lock .btn { max-width: 260px; }
+
+/* ---- update sheet ---- */
+.sheet { position: fixed; inset: 0; z-index: 90; display: flex; align-items: flex-end; }
+.sheet-bg { position: absolute; inset: 0; background: rgba(0,0,0,.45); }
+.sheet-card { position: relative; width: 100%; background: var(--card); border-radius: 20px 20px 0 0; padding: 20px 16px calc(20px + var(--safe-bottom)); max-height: 85vh; overflow-y: auto; animation: up .2s ease-out; }
+.sheet-card h2 { margin: 0 0 4px; font-size: 18px; }
+@keyframes up { from { transform: translateY(40px); opacity: 0; } }
+.notes { white-space: pre-wrap; background: var(--soft); border-radius: 12px; padding: 10px 12px; margin-top: 12px; font-size: 14px; max-height: 260px; overflow-y: auto; }
+.progress { height: 8px; border-radius: 5px; background: var(--soft2); margin-top: 14px; overflow: hidden; }
+.progress span { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+details summary { color: var(--accent); cursor: pointer; }

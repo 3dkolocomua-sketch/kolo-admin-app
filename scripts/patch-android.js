@@ -17,7 +17,7 @@ const edit = (file, fn) => {
 // app/build.gradle: версія, flatDir для background-runner, dataBinding для сканера
 edit('app/build.gradle', (s) => s
   .replace(/versionCode 1\b/, `versionCode ${run}`)
-  .replace(/versionName "1\.0"/, `versionName "${ver}"`)
+  .replace(/versionName "1\.0"/, `versionName "${ver}"\n        ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' }`)
   .replace(
     "dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'",
     "dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'\n        dirs '../../node_modules/@capacitor/background-runner/android/src/main/libs', 'libs'",
@@ -34,12 +34,28 @@ edit('app/src/main/AndroidManifest.xml', (s) => s
     `<uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <uses-permission android:name="android.permission.USE_BIOMETRIC" />`,
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />`,
   )
   .replace(
     '</application>',
     '    <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="barcode_ui"/>\n    </application>',
   ));
+
+// Власний плагін оновлення
+const javaDir = path.join(A, 'app/src/main/java/ua/com/kolo3d/admin');
+fs.copyFileSync('native/ApkUpdater.java', path.join(javaDir, 'ApkUpdater.java'));
+edit('app/src/main/java/ua/com/kolo3d/admin/MainActivity.java', (s) => s.replace(
+  'public class MainActivity extends BridgeActivity {}',
+  `import android.os.Bundle;
+
+public class MainActivity extends BridgeActivity {
+    @Override
+    public void onCreate(Bundle savedInstanceState) {
+        registerPlugin(ApkUpdater.class);
+        super.onCreate(savedInstanceState);
+    }
+}`));
 
 // Заставка: просто темний фон замість логотипу Capacitor
 edit('app/src/main/res/values/styles.xml', (s) => s.replace('@drawable/splash', '#14181f'));
