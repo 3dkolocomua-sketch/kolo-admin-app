@@ -1,0 +1,350 @@
+/* Kolo Admin — ядро: утиліти, налаштування, API, навігація */
+'use strict';
+
+const APP_VERSION = 'dev';
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const view = $('#view');
+const P = window.Kolo || {}; // нативні плагіни (якщо запущено в Android)
+const isNative = !!(P.Capacitor && P.Capacitor.isNativePlatform && P.Capacitor.isNativePlatform());
+
+/* ---------- utils ---------- */
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const money = (v, cur = 'UAH') => {
+  const n = Number(v || 0);
+  const s = n.toLocaleString('uk-UA', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
+  return cur === 'UAH' ? `${s} ₴` : `${s} ${cur}`;
+};
+const fmtDate = (iso) => {
+  if (!iso) return '';
+  return new Date(iso).toLocaleString('uk-UA', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+};
+const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const stripTags = (h) => { const t = document.createElement('div'); t.innerHTML = h || ''; return t.textContent || ''; };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const normPhone = (p) => {
+  let d = String(p || '').replace(/\D/g, '');
+  if (d.length === 10 && d.startsWith('0')) d = '38' + d;
+  if (d.length === 9) d = '380' + d;
+  return d;
+};
+const metaVal = (obj, key) => (obj?.meta_data || []).find((m) => m.key === key)?.value;
+
+let toastTimer;
+function toast(msg, bad = false) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.className = 'toast show' + (bad ? ' bad' : '');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.className = 'toast' + (bad ? ' bad' : ''); }, 2800);
+}
+
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); }
+  catch {
+    const ta = document.createElement('textarea');
+    ta.value = text; document.body.appendChild(ta); ta.select();
+    document.execCommand('copy'); ta.remove();
+  }
+  toast('Скопійовано');
+}
+
+function openExternal(url) {
+  // У Capacitor перехід на зовнішню адресу відкриває системний браузер / застосунок
+  window.location.href = url;
+}
+
+/* ---------- settings ---------- */
+const DEFAULTS = {
+  url: 'https://3dkolo.com.ua', ck: '', cs: '', qauth: false,
+  staff: '', theme: 'auto', lock: false, notify: true, notifyPaid: true, lowStock: 3,
+  np: {
+    key: '', senderRef: '', contactRef: '', senderPhone: '', senderName: '',
+    cityRef: '', cityName: '', whRef: '', whName: '',
+    weightPer: 1.3, l: 22, w: 22, h: 8, payer: 'Recipient',
+    desc: 'Філамент для 3D-друку', notifyCustomer: true,
+  },
+};
+const Settings = {
+  load() {
+    let c = {};
+    try { c = JSON.parse(localStorage.getItem('kolo.cfg') || '{}'); } catch { c = {}; }
+    return { ...DEFAULTS, ...c, np: { ...DEFAULTS.np, ...(c.np || {}) } };
+  },
+  save(cfg) { localStorage.setItem('kolo.cfg', JSON.stringify(cfg)); },
+  patch(p) { const c = this.load(); const n = { ...c, ...p, np: { ...c.np, ...(p.np || {}) } }; this.save(n); return n; },
+  ok() { const c = this.load(); return !!(c.url && c.ck && c.cs); },
+};
+
+/* ---------- theme ---------- */
+function applyTheme() {
+  const t = Settings.load().theme;
+  const dark = t === 'dark' || (t === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+}
+window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
+
+/* ---------- WooCommerce API ---------- */
+class ApiError extends Error {}
+
+function authParts(cfg = Settings.load()) {
+  return cfg.qauth
+    ? { header: '', query: `consumer_key=${encodeURIComponent(cfg.ck)}&consumer_secret=${encodeURIComponent(cfg.cs)}` }
+    : { header: 'Basic ' + btoa(`${cfg.ck}:${cfg.cs}`), query: '' };
+}
+
+async function api(path, { method = 'GET', body, params = {} } = {}) {
+  const cfg = Settings.load();
+  if (!cfg.url || !cfg.ck) throw new ApiError('Не налаштовано підключення до магазину');
+  const url = new URL(cfg.url.replace(/\/+$/, '') + '/wp-json/wc/v3' + path);
+  Object.entries(params).forEach(([k, v]) => { if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, v); });
+  const headers = { Accept: 'application/json' };
+  const a = authParts(cfg);
+  if (a.header) headers.Authorization = a.header;
+  else { url.searchParams.set('consumer_key', cfg.ck); url.searchParams.set('consumer_secret', cfg.cs); }
+  if (body) headers['Content-Type'] = 'application/json';
+
+  let res;
+  try {
+    res = await fetch(url.toString(), { method, headers, body: body ? JSON.stringify(body) : undefined });
+  } catch {
+    throw new ApiError('Немає зʼєднання з сайтом. Перевірте інтернет і адресу магазину.');
+  }
+  const text = await res.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch { data = null; }
+  if (!res.ok) {
+    let msg = data?.message ? stripTags(data.message) : `Помилка ${res.status}`;
+    if (res.status === 401) msg = 'Доступ заборонено (401). Перевірте ключі API або увімкніть «Ключі в адресі запиту» в налаштуваннях.';
+    if (res.status === 404 && !data) msg = 'REST API не знайдено (404). Перевірте адресу сайту.';
+    throw new ApiError(msg);
+  }
+  if (data === null && text) throw new ApiError('Сайт повернув не JSON. Можливо, запит блокує захист сайту (кеш/фаєрвол).');
+  return { data, total: Number(res.headers.get('x-wp-total') || 0), pages: Number(res.headers.get('x-wp-totalpages') || 0) };
+}
+
+async function apiAll(path, params = {}, maxPages = 20) {
+  let page = 1, pages = 1;
+  const out = [];
+  do {
+    const r = await api(path, { params: { ...params, per_page: 100, page } });
+    out.push(...r.data);
+    pages = r.pages || 1;
+    page++;
+  } while (page <= pages && page <= maxPages);
+  return out;
+}
+
+async function pool(items, n, fn) {
+  const out = new Array(items.length);
+  let i = 0;
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => {
+    while (i < items.length) { const k = i++; out[k] = await fn(items[k], k); }
+  }));
+  return out;
+}
+
+/* ---------- order statuses ---------- */
+const STATUS_NAMES = {
+  'pending': 'Очікує оплати', 'processing': 'В обробці', 'on-hold': 'На утриманні', 'completed': 'Виконано',
+  'cancelled': 'Скасовано', 'refunded': 'Повернено', 'failed': 'Не вдалося', 'checkout-draft': 'Чернетка',
+};
+let statusList = null;
+async function loadStatuses(force = false) {
+  if (statusList && !force) return statusList;
+  try {
+    const { data } = await api('/reports/orders/totals');
+    statusList = data.map((s) => ({ slug: s.slug, name: STATUS_NAMES[s.slug] || s.name, total: s.total }));
+  } catch {
+    statusList = Object.entries(STATUS_NAMES).map(([slug, name]) => ({ slug, name, total: null }));
+  }
+  return statusList;
+}
+const statusName = (slug) => (statusList || []).find((s) => s.slug === slug)?.name || STATUS_NAMES[slug] || slug;
+const badge = (slug) => `<span class="badge st-${esc(slug)}">${esc(statusName(slug))}</span>`;
+
+/* ---------- inventory (усі товари й варіації) ---------- */
+let inventory = null;
+let inventoryAt = 0;
+let inventoryP = null;
+async function loadInventory(force = false) {
+  if (!force && inventory && Date.now() - inventoryAt < 5 * 60 * 1000) return inventory;
+  if (inventoryP) return inventoryP;
+  inventoryP = (async () => {
+    const products = await apiAll('/products', { status: 'any', orderby: 'title', order: 'asc' });
+    const items = [];
+    const variable = products.filter((p) => p.type === 'variable');
+    const vars = await pool(variable, 4, (p) => apiAll(`/products/${p.id}/variations`).catch(() => []));
+    const varMap = new Map(variable.map((p, i) => [p.id, vars[i]]));
+    for (const p of products) {
+      if (p.type === 'variable') {
+        for (const v of varMap.get(p.id) || []) {
+          items.push({
+            key: `${p.id}:${v.id}`, productId: p.id, variationId: v.id, product: p.name,
+            label: (v.attributes || []).map((a) => a.option).join(' · ') || `#${v.id}`,
+            sku: v.sku || '', gtin: v.global_unique_id || '', manage_stock: v.manage_stock === true,
+            stock_quantity: v.stock_quantity, stock_status: v.stock_status, price: v.price,
+            image: v.image?.src || p.images?.[0]?.src || '',
+          });
+        }
+      } else {
+        items.push({
+          key: `${p.id}`, productId: p.id, variationId: null, product: p.name, label: '',
+          sku: p.sku || '', gtin: p.global_unique_id || '', manage_stock: !!p.manage_stock,
+          stock_quantity: p.stock_quantity, stock_status: p.stock_status, price: p.price,
+          image: p.images?.[0]?.src || '',
+        });
+      }
+    }
+    inventory = { products, items };
+    inventoryAt = Date.now();
+    return inventory;
+  })();
+  try { return await inventoryP; } finally { inventoryP = null; }
+}
+const invalidateInventory = () => { inventoryAt = 0; };
+const itemTitle = (it) => it.label ? `${it.product} — ${it.label}` : it.product;
+function isLow(it, thr = Settings.load().lowStock) {
+  if (it.stock_status === 'outofstock') return true;
+  return it.manage_stock && it.stock_quantity !== null && Number(it.stock_quantity) <= Number(thr);
+}
+
+function stockLabel(p) {
+  if (p.stock_status === 'outofstock') return '<span class="stock-out">Немає</span>';
+  if (p.stock_status === 'onbackorder') return '<span class="stock-low">Під замовлення</span>';
+  if (p.manage_stock && p.stock_quantity !== null && p.stock_quantity !== undefined) {
+    const q = Number(p.stock_quantity);
+    const cls = q <= 0 ? 'stock-out' : q <= Number(Settings.load().lowStock) ? 'stock-low' : 'stock-ok';
+    return `<span class="${cls}">${q} шт</span>`;
+  }
+  return '<span class="stock-ok">В наявності</span>';
+}
+
+/* ---------- navigation ---------- */
+const stack = [];
+let currentTab = 'dashboard';
+const TAB_TITLES = { dashboard: 'Огляд', orders: 'Замовлення', products: 'Товари', stock: 'Склад', settings: 'Налаштування' };
+const TABS = {};
+
+function renderTop() {
+  const top = stack[stack.length - 1];
+  $('#title').textContent = top ? top.title : (currentTab === 'dashboard' ? 'Kolo Admin' : TAB_TITLES[currentTab]);
+  $('#backBtn').hidden = stack.length === 0;
+  $('#tabbar').classList.toggle('hidden', stack.length > 0);
+  $$('#tabbar button').forEach((b) => b.classList.toggle('active', b.dataset.tab === currentTab));
+}
+function showTab(tab) {
+  if (!Settings.ok() && tab !== 'settings') tab = 'settings';
+  currentTab = tab;
+  stack.length = 0;
+  renderTop();
+  window.scrollTo(0, 0);
+  TABS[tab]();
+}
+function push(title, render) {
+  stack.push({ title, render });
+  renderTop();
+  window.scrollTo(0, 0);
+  render();
+}
+function back() {
+  if (!stack.length) return false;
+  stack.pop();
+  renderTop();
+  const top = stack[stack.length - 1];
+  if (top) top.render(); else TABS[currentTab]();
+  return true;
+}
+function refresh() {
+  const top = stack[stack.length - 1];
+  if (top) top.render(); else TABS[currentTab]();
+}
+const setTitle = (t) => { $('#title').textContent = t; if (stack.length) stack[stack.length - 1].title = t; };
+const loading = (el = view) => { el.innerHTML = '<div class="loading">Завантаження…</div>'; };
+const showError = (e, el = view) => {
+  el.innerHTML = `<div class="error">${esc(e?.message || e)}</div><div class="center"><button class="btn small ghost" data-retry>Спробувати ще</button></div>`;
+  const b = $('[data-retry]', el); if (b) b.onclick = refresh;
+};
+
+/* ---------- сповіщення ---------- */
+const RUNNER_LABEL = 'ua.com.kolo3d.admin.orders';
+async function syncRunnerConfig(resetCursor = false) {
+  if (!isNative || !P.BackgroundRunner) return;
+  const c = Settings.load();
+  const a = authParts(c);
+  try {
+    await P.BackgroundRunner.dispatchEvent({
+      label: RUNNER_LABEL, event: 'setConfig',
+      details: { enabled: !!(c.notify && Settings.ok()), notifyPaid: c.notifyPaid, base: c.url.replace(/\/+$/, ''), auth: a.header, q: a.query, resetCursor },
+    });
+  } catch (e) { console.warn('runner config', e); }
+}
+async function ensureNotifyPermission() {
+  if (!isNative || !P.LocalNotifications) return true;
+  try {
+    let s = await P.LocalNotifications.checkPermissions();
+    if (s.display !== 'granted') s = await P.LocalNotifications.requestPermissions();
+    return s.display === 'granted';
+  } catch { return false; }
+}
+async function checkOrdersNow() {
+  if (!isNative || !P.BackgroundRunner || !Settings.load().notify) return 0;
+  try {
+    const r = await P.BackgroundRunner.dispatchEvent({ label: RUNNER_LABEL, event: 'checkOrders', details: {} });
+    return Number(r?.count || 0);
+  } catch { return 0; }
+}
+
+/* ---------- сканер штрихкодів ---------- */
+async function scanCode() {
+  if (!isNative || !P.BarcodeScanner) {
+    const v = prompt('Сканер доступний у застосунку на телефоні. Введіть код вручну:');
+    return v ? v.trim() : null;
+  }
+  const S = P.BarcodeScanner;
+  try {
+    const { available } = await S.isGoogleBarcodeScannerModuleAvailable();
+    if (!available) {
+      toast('Завантажую модуль сканера Google… зачекайте кілька секунд');
+      await S.installGoogleBarcodeScannerModule();
+      for (let i = 0; i < 30; i++) {
+        await sleep(1000);
+        if ((await S.isGoogleBarcodeScannerModuleAvailable()).available) break;
+      }
+    }
+    const { barcodes } = await S.scan();
+    return barcodes?.[0]?.rawValue?.trim() || null;
+  } catch (e) {
+    if (/cancel/i.test(String(e?.message || e))) return null;
+    toast('Сканер: ' + (e?.message || e), true);
+    return null;
+  }
+}
+async function findByCode(code) {
+  const inv = await loadInventory();
+  const c = String(code).trim().toLowerCase();
+  return inv.items.find((it) => it.sku.toLowerCase() === c || (it.gtin && it.gtin.toLowerCase() === c))
+    || inv.items.find((it) => it.sku && c.includes(it.sku.toLowerCase()));
+}
+
+/* ---------- блокування відбитком ---------- */
+let unlocked = false;
+let pausedAt = 0;
+async function requireUnlock() {
+  const c = Settings.load();
+  if (!c.lock || !isNative || !P.BiometricAuth) { unlocked = true; return; }
+  const lock = $('#lock');
+  lock.hidden = false;
+  const tryAuth = async () => {
+    try {
+      await P.BiometricAuth.authenticate({
+        reason: 'Вхід у Kolo Admin', androidTitle: 'Kolo Admin', androidSubtitle: 'Підтвердіть, що це ви',
+        cancelTitle: 'Скасувати', allowDeviceCredential: true,
+      });
+      unlocked = true;
+      lock.hidden = true;
+    } catch { /* залишаємо екран блокування */ }
+  };
+  $('#unlockBtn').onclick = tryAuth;
+  await tryAuth();
+}

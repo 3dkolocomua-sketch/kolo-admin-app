@@ -31,21 +31,10 @@ jobs:
 
       - name: Create Android project
         run: |
+          npm run bundle
           npx cap add android
           npx cap sync android
-
-      - name: App icon and version
-        run: |
-          RES=android/app/src/main/res
-          rm -rf $RES/mipmap-anydpi-v26
-          cp -r resources/android/* $RES/
-          sed -i 's|@drawable/splash|#14181f|' $RES/values/styles.xml
-          VER="1.0.${{ github.run_number }}"
-          sed -i "s/versionCode 1$/versionCode ${{ github.run_number }}/" android/app/build.gradle
-          sed -i "s/versionName \"1.0\"/versionName \"$VER\"/" android/app/build.gradle
-          sed -i "s/const APP_VERSION = '1.0'/const APP_VERSION = '$VER'/" android/app/src/main/assets/public/app.js
-          grep -E "versionCode|versionName" android/app/build.gradle
-          echo "VER=$VER" >> $GITHUB_ENV
+          node scripts/patch-android.js ${{ github.run_number }}
 
       - name: Build release APK
         working-directory: android

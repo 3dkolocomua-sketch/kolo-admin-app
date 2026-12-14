@@ -4,6 +4,15 @@
   "webDir": "www",
   "android": { "allowMixedContent": false },
   "plugins": {
-    "CapacitorHttp": { "enabled": true }
+    "CapacitorHttp": { "enabled": true },
+    "LocalNotifications": { "smallIcon": "ic_stat_kolo", "iconColor": "#E8572A" },
+    "BackgroundRunner": {
+      "label": "ua.com.kolo3d.admin.orders",
+      "src": "runners/background.js",
+      "event": "checkOrders",
+      "repeat": true,
+      "interval": 15,
+      "autoStart": true
+    }
   }
 }
