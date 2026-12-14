@@ -12,7 +12,7 @@
         android:text="—" android:textColor="#FFFFFF" android:textSize="26sp" android:textStyle="bold" android:maxLines="1"/>
     <TextView android:id="@+id/kw_sub" android:layout_width="wrap_content" android:layout_height="wrap_content"
         android:text="" android:textColor="#B3FFFFFF" android:textSize="12sp"/>
-    <View android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"/>
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"/>
     <TextView android:id="@+id/kw_proc" android:layout_width="wrap_content" android:layout_height="wrap_content"
         android:text="" android:textColor="#FFFFFF" android:textSize="14sp" android:textStyle="bold"/>
     <TextView android:id="@+id/kw_time" android:layout_width="wrap_content" android:layout_height="wrap_content"
