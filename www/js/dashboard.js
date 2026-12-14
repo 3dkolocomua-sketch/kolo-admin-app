@@ -76,7 +76,8 @@ TABS.dashboard = async function () {
     bindOrderRows($('#dashOrders'));
   }).catch((e) => showError(e, $('#dashOrders')));
 
-  const lowP = loadInventory().then((inv) => {
+  // важкий запит (усі товари й варіації) — після основних, щоб не перевантажувати хостинг
+  const lowP = Promise.allSettled([statsP, chartP, statusP, ordersP]).then(() => loadInventory()).then((inv) => {
     const low = inv.items.filter((it) => isLow(it)).sort((a, b) => Number(a.stock_quantity ?? -1) - Number(b.stock_quantity ?? -1));
     $('#dashLow').innerHTML = low.length
       ? low.slice(0, 6).map((it) => `<div class="row between small" style="padding:5px 0"><span class="ellipsis grow">${esc(itemTitle(it))}</span>${stockLabel(it)}</div>`).join('')

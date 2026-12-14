@@ -93,6 +93,28 @@ function authParts(cfg = Settings.load()) {
     : { header: 'Basic ' + btoa(`${cfg.ck}:${cfg.cs}`), query: '' };
 }
 
+/* Не більше 2 одночасних запитів до сайту — щоб хостинг не блокував */
+let reqActive = 0;
+const reqQueue = [];
+function reqSlot() {
+  if (reqActive < 2) { reqActive++; return Promise.resolve(); }
+  return new Promise((r) => reqQueue.push(r));
+}
+function reqDone() {
+  const next = reqQueue.shift();
+  if (next) next(); else reqActive--;
+}
+function serverHint(res, text) {
+  const t = (text || '').toLowerCase();
+  const server = (res.headers.get('server') || '').toLowerCase();
+  const title = ((text || '').match(/<title>([^<]{0,120})<\/title>/i) || [])[1];
+  if (server.includes('cloudflare') || t.includes('cloudflare')) return ' Запит блокує Cloudflare — додайте виняток для /wp-json/wc/.';
+  if (t.includes('imunify') || t.includes('bot-protection') || t.includes('anti-bot')) return ' Запит блокує захист хостингу від ботів — попросіть підтримку додати виняток для /wp-json/.';
+  if (t.includes('mod_security') || t.includes('modsecurity')) return ' Запит блокує ModSecurity на хостингу.';
+  if (t.includes('maintenance') || t.includes('обслуговуван')) return ' Сайт у режимі обслуговування.';
+  return title ? ` Сервер: «${title.trim()}».` : ' Ймовірно, хостинг обмежив кількість запитів — спробуйте за хвилину.';
+}
+
 async function api(path, { method = 'GET', body, params = {} } = {}) {
   const cfg = Settings.load();
   if (!cfg.url || !cfg.ck) throw new ApiError('Не налаштовано підключення до магазину');
@@ -104,19 +126,31 @@ async function api(path, { method = 'GET', body, params = {} } = {}) {
   else { url.searchParams.set('consumer_key', cfg.ck); url.searchParams.set('consumer_secret', cfg.cs); }
   if (body) headers['Content-Type'] = 'application/json';
 
-  let res;
-  try {
-    res = await fetch(url.toString(), { method, headers, body: body ? JSON.stringify(body) : undefined });
-  } catch {
-    throw new ApiError('Немає зʼєднання з сайтом. Перевірте інтернет і адресу магазину.');
+  const isWrite = method !== 'GET';
+  let res, text = '', data = null;
+  for (let attempt = 0; ; attempt++) {
+    await reqSlot();
+    try {
+      res = await fetch(url.toString(), { method, headers, body: body ? JSON.stringify(body) : undefined });
+      text = await res.text();
+    } catch {
+      throw new ApiError('Немає зʼєднання з сайтом. Перевірте інтернет і адресу магазину.');
+    } finally { reqDone(); }
+    // хостинг тимчасово обмежує частоту запитів — чекаємо і пробуємо ще (лише для читання)
+    if ([429, 502, 503, 504].includes(res.status) && !isWrite && attempt < 3) {
+      await sleep([1500, 4000, 9000][attempt]);
+      continue;
+    }
+    break;
   }
-  const text = await res.text();
-  let data = null;
   try { data = text ? JSON.parse(text) : null; } catch { data = null; }
   if (!res.ok) {
     let msg = data?.message ? stripTags(data.message) : `Помилка ${res.status}`;
     if (res.status === 401) msg = 'Доступ заборонено (401). Перевірте ключі API або увімкніть «Ключі в адресі запиту» в налаштуваннях.';
     if (res.status === 404 && !data) msg = 'REST API не знайдено (404). Перевірте адресу сайту.';
+    if ([429, 502, 503, 504].includes(res.status) && !data?.message) {
+      msg = `Сайт тимчасово не відповідає (${res.status}).` + serverHint(res, text);
+    }
     throw new ApiError(msg);
   }
   if (data === null && text) throw new ApiError('Сайт повернув не JSON. Можливо, запит блокує захист сайту (кеш/фаєрвол).');
@@ -174,7 +208,7 @@ async function loadInventory(force = false) {
     const products = await apiAll('/products', { status: 'any', orderby: 'title', order: 'asc' });
     const items = [];
     const variable = products.filter((p) => p.type === 'variable');
-    const vars = await pool(variable, 4, (p) => apiAll(`/products/${p.id}/variations`).catch(() => []));
+    const vars = await pool(variable, 2, (p) => apiAll(`/products/${p.id}/variations`).catch(() => []));
     const varMap = new Map(variable.map((p, i) => [p.id, vars[i]]));
     for (const p of products) {
       if (p.type === 'variable') {
