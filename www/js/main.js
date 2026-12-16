@@ -48,4 +48,5 @@ if (P.App) {
   setInterval(pollForeground, 60 * 1000);
   setTimeout(autoCheckUpdate, 2500);
   setTimeout(autoSyncDeliveries, 6000);
+  setTimeout(() => initPush(), 1500);
 })();

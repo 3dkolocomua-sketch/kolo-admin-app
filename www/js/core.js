@@ -58,7 +58,7 @@ function openExternal(url) {
 const DEFAULTS = {
   url: 'https://3dkolo.com.ua', ck: '', cs: '', qauth: false,
   staff: '', theme: 'auto', updToken: '', updCheckedAt: 0, updSkip: 0,
-  role: 'owner', ownerPin: '', errTgToken: '', errTgChat: '', leadDays: 7, coverDays: 30, fcPeriod: 60, payDetails: '', npAuto: true, npAutoComplete: true, labelFormat: 'a4-3x8', lock: false, notify: true, notifyPaid: true, lowStock: 3,
+  role: 'owner', ownerPin: '', errTgToken: '', errTgChat: '', leadDays: 7, coverDays: 30, fcPeriod: 60, pushActive: false, pushToken: '', pushRegAt: 0, pushPlugin: '', payDetails: '', npAuto: true, npAutoComplete: true, labelFormat: 'a4-3x8', lock: false, notify: true, notifyPaid: true, lowStock: 3,
   np: {
     key: '', senderRef: '', contactRef: '', senderPhone: '', senderName: '',
     cityRef: '', cityName: '', whRef: '', whName: '',
@@ -410,7 +410,7 @@ async function syncRunnerConfig(resetCursor = false) {
   try {
     await P.BackgroundRunner.dispatchEvent({
       label: RUNNER_LABEL, event: 'setConfig',
-      details: { enabled: !!(c.notify && Settings.ok()), notifyPaid: c.notifyPaid, base: c.url.replace(/\/+$/, ''), auth: a.header, q: a.query, resetCursor, np: { key: c.np.key, auto: !!c.npAuto, complete: !!c.npAutoComplete } },
+      details: { enabled: !!(c.notify && Settings.ok() && !(c.pushActive && c.pushPlugin === 'ok')), notifyPaid: c.notifyPaid, base: c.url.replace(/\/+$/, ''), auth: a.header, q: a.query, resetCursor, np: { key: c.np.key, auto: !!c.npAuto, complete: !!c.npAutoComplete } },
     });
   } catch (e) { console.warn('runner config', e); }
   // віджет на головному екрані

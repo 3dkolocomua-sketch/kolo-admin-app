@@ -32,7 +32,8 @@ function renderSettings() {
       <h2>Сповіщення</h2>
       <label class="check"><input type="checkbox" id="sNotify" ${c.notify ? 'checked' : ''}> Нові замовлення</label>
       <label class="check"><input type="checkbox" id="sNotifyPaid" ${c.notifyPaid ? 'checked' : ''}> Оплата замовлень</label>
-      <div class="muted small">Перевірка у фоні приблизно раз на 15 хв (обмеження Android). Поки застосунок відкритий — щохвилини. Якщо на Xiaomi/Samsung сповіщення не приходять, вимкніть для Kolo Admin оптимізацію батареї.</div>
+      ${pushStatusHtml()}
+      <div class="muted small mt">Перевірка у фоні приблизно раз на 15 хв (обмеження Android). Поки застосунок відкритий — щохвилини. Якщо на Xiaomi/Samsung сповіщення не приходять, вимкніть для Kolo Admin оптимізацію батареї.</div>
       <button class="btn small ghost mt" id="sTestN">Перевірити зараз</button>
     </div>
     <div class="card">
@@ -84,6 +85,7 @@ function renderSettings() {
     Settings.patch({ notify, notifyPaid });
     if (notify && !(await ensureNotifyPermission())) toast('Дозвольте сповіщення в налаштуваннях Android', true);
     await syncRunnerConfig(false);
+    initPush({ force: true });
   };
   $('#sNotify').onchange = notifyChanged;
   $('#sNotifyPaid').onchange = notifyChanged;
@@ -91,6 +93,11 @@ function renderSettings() {
     if (!isNative) return toast('Працює лише в застосунку на телефоні');
     await ensureNotifyPermission();
     await syncRunnerConfig(false);
+    const st = await initPush({ force: true });
+    if (st === 'ok' && Settings.load().pushToken) {
+      try { await api('/kolo-push/test', { method: 'POST', body: { token: Settings.load().pushToken } }); toast('Тестове push-сповіщення надіслано'); return; }
+      catch (e) { toast('Push: ' + e.message, true); }
+    }
     const n = await checkOrdersNow();
     toast(n ? `Нових подій: ${n}` : 'Перевірено — нових замовлень немає');
   };
@@ -136,6 +143,7 @@ TABS.settings = function () {
     ['customers', '👥', 'Клієнти', 'Історія, нотатки, постійні покупці', can('customers')],
     ['reviews', '⭐', 'Відгуки', '<span id="rvBadge">модерація відгуків</span>', true],
     ['coupons', '🎁', 'Промокоди', 'Створити знижку клієнту', can('coupons')],
+    ['report', '📊', 'Звіт за місяць (PDF)', 'Виручка, топ товарів, склад', can('money')],
     ['templates', '💬', 'Шаблони повідомлень', 'Відправлено, оплата, подяка…', true],
     ['deliveries', '🚚', 'Доставки НП', 'Автостатуси, відмови, не забрали', true],
     ['registry', '🗂', 'Реєстр відправлень НП', 'Один документ на всі ТТН', true],
@@ -155,6 +163,7 @@ TABS.settings = function () {
     reviews: () => push('Відгуки', renderReviews),
     coupons: () => push('Промокоди', renderCoupons),
     templates: () => push('Шаблони повідомлень', renderTemplates),
+    report: () => push('Звіт за місяць', renderReport),
     deliveries: () => { if (!Settings.load().np.key) return push('Нова Пошта', renderNpSettings); push('Доставки НП', renderDeliveries); },
     registry: () => { if (!Settings.load().np.key) return push('Нова Пошта', renderNpSettings); push('Реєстр НП', renderRegistry); },
     labels: () => push('QR-наклейки', renderLabels),

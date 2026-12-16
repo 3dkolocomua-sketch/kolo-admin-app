@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 
 const run = process.argv[2] || '1';
-const ver = `1.3.${run}`;
+const ver = `1.4.${run}`;
 const A = 'android';
 const edit = (file, fn) => {
   const p = path.join(A, file);
@@ -70,6 +70,19 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
     }
 }`));
+
+// Firebase: якщо є firebase/google-services.json — вмикаємо миттєві сповіщення
+if (fs.existsSync('firebase/google-services.json')) {
+  fs.copyFileSync('firebase/google-services.json', path.join(A, 'app/google-services.json'));
+  edit('app/src/main/assets/public/js/fcm.js', (s) => s.replace('window.KOLO_FCM = false', 'window.KOLO_FCM = true'));
+  edit('app/src/main/AndroidManifest.xml', (s) => s.replace('</application>',
+    `    <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_stat_kolo"/>
+        <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="orders"/>
+    </application>`));
+  console.log('Firebase enabled');
+} else {
+  console.log('Firebase not configured (no firebase/google-services.json)');
+}
 
 // Заставка: просто темний фон замість логотипу Capacitor
 edit('app/src/main/res/values/styles.xml', (s) => s.replace('@drawable/splash', '#14181f'));
