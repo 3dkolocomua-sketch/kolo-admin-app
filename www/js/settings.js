@@ -46,6 +46,7 @@ function renderSettings() {
         <div class="stepper"><button data-ls="-1">−</button><input id="sLow" type="number" value="${c.lowStock}"><button data-ls="1">+</button></div></div>
     </div>
     ${updateSettingsCard()}
+    ${errSettingsCard()}
     ${can('settings') ? `<div class="card"><h2>PIN власника</h2>
       <div class="muted small">Потрібен, щоб вийти з режиму «Менеджер» / «Комірник» і відкрити налаштування. Залиште порожнім, якщо не потрібно.</div>
       <div class="field mt"><input id="sPin" type="password" inputmode="numeric" maxlength="8" placeholder="Напр. 4 цифри" value="${esc(c.ownerPin)}"></div></div>` : ''}
@@ -76,6 +77,7 @@ function renderSettings() {
   $('#sStaff').onchange = (e) => { Settings.patch({ staff: e.target.value.trim() }); toast('Збережено'); };
   $('#goNp').onclick = () => push('Нова Пошта', renderNpSettings);
   bindUpdateSettings();
+  bindErrSettings();
 
   const notifyChanged = async () => {
     const notify = $('#sNotify').checked, notifyPaid = $('#sNotifyPaid').checked;

@@ -41,7 +41,10 @@ jobs:
         run: ./gradlew assembleRelease --no-daemon
 
       - name: Sign APK
+        env:
+          KS_B64: ${{ secrets.KEYSTORE_B64 }}
         run: |
+          if [ -n "$KS_B64" ]; then echo "$KS_B64" | base64 -d > signing/kolo-admin.keystore; echo "keystore from secret"; fi
           BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
           IN=android/app/build/outputs/apk/release/app-release-unsigned.apk
           $BT/zipalign -p -f 4 $IN aligned.apk

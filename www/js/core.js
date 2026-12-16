@@ -58,7 +58,7 @@ function openExternal(url) {
 const DEFAULTS = {
   url: 'https://3dkolo.com.ua', ck: '', cs: '', qauth: false,
   staff: '', theme: 'auto', updToken: '', updCheckedAt: 0, updSkip: 0,
-  role: 'owner', ownerPin: '', payDetails: '', npAuto: true, npAutoComplete: true, labelFormat: 'a4-3x8', lock: false, notify: true, notifyPaid: true, lowStock: 3,
+  role: 'owner', ownerPin: '', errTgToken: '', errTgChat: '', leadDays: 7, coverDays: 30, fcPeriod: 60, payDetails: '', npAuto: true, npAutoComplete: true, labelFormat: 'a4-3x8', lock: false, notify: true, notifyPaid: true, lowStock: 3,
   np: {
     key: '', senderRef: '', contactRef: '', senderPhone: '', senderName: '',
     cityRef: '', cityName: '', whRef: '', whName: '',
@@ -66,13 +66,58 @@ const DEFAULTS = {
     desc: 'Філамент для 3D-друку', notifyCustomer: true,
   },
 };
+/* Секрети (ключі API, токени, PIN) зберігаються в захищеному сховищі Android (Keystore),
+   а не у звичайній памʼяті застосунку. Тут — їх копія в памʼяті на час роботи. */
+const SECRET_KEYS = ['ck', 'cs', 'updToken', 'ownerPin', 'errTgToken'];
+let secretCache = null; // null — ще не завантажено
+const secureStore = () => (isNative && P.SecureStorage ? P.SecureStorage : null);
+let secretWrite = Promise.resolve();
+function persistSecrets() {
+  const S = secureStore();
+  if (!S) return;
+  const data = JSON.stringify(secretCache || {});
+  secretWrite = secretWrite.then(() => S.setItem('kolo.secrets', data)).catch((e) => console.warn('secure save', e));
+}
+async function initSecrets() {
+  const S = secureStore();
+  let raw = {};
+  try { raw = JSON.parse(localStorage.getItem('kolo.cfg') || '{}'); } catch { raw = {}; }
+  if (!S) { secretCache = null; return; } // у браузері — як раніше
+  try { secretCache = JSON.parse((await S.getItem('kolo.secrets')) || '{}'); } catch { secretCache = {}; }
+  // міграція зі старих версій: переносимо ключі з localStorage у захищене сховище
+  const legacy = SECRET_KEYS.some((k) => raw[k]) || raw.np?.key;
+  if (legacy) {
+    SECRET_KEYS.forEach((k) => { if (raw[k] && !secretCache[k]) secretCache[k] = raw[k]; });
+    if (raw.np?.key && !secretCache.npKey) secretCache.npKey = raw.np.key;
+    Settings.save({ ...Settings.load(), ...Object.fromEntries(SECRET_KEYS.filter((k) => raw[k]).map((k) => [k, secretCache[k]])) });
+    await secretWrite;
+  }
+}
+
 const Settings = {
   load() {
     let c = {};
     try { c = JSON.parse(localStorage.getItem('kolo.cfg') || '{}'); } catch { c = {}; }
-    return { ...DEFAULTS, ...c, np: { ...DEFAULTS.np, ...(c.np || {}) } };
+    const sec = secretCache || {};
+    const out = { ...DEFAULTS, ...c, np: { ...DEFAULTS.np, ...(c.np || {}) } };
+    if (secretCache) {
+      SECRET_KEYS.forEach((k) => { out[k] = sec[k] ?? DEFAULTS[k] ?? ''; });
+      out.np.key = sec.npKey ?? '';
+    }
+    return out;
   },
-  save(cfg) { localStorage.setItem('kolo.cfg', JSON.stringify(cfg)); },
+  save(cfg) {
+    if (secretCache) {
+      const pub = { ...cfg, np: { ...(cfg.np || {}) } };
+      SECRET_KEYS.forEach((k) => { secretCache[k] = cfg[k] ?? ''; delete pub[k]; });
+      secretCache.npKey = cfg.np?.key ?? '';
+      delete pub.np.key;
+      localStorage.setItem('kolo.cfg', JSON.stringify(pub));
+      persistSecrets();
+    } else {
+      localStorage.setItem('kolo.cfg', JSON.stringify(cfg));
+    }
+  },
   patch(p) { const c = this.load(); const n = { ...c, ...p, np: { ...c.np, ...(p.np || {}) } }; this.save(n); return n; },
   ok() { const c = this.load(); return !!(c.url && c.ck && c.cs); },
 };
@@ -153,7 +198,7 @@ async function api(path, { method = 'GET', body, params = {} } = {}) {
       res = await fetch(url.toString(), { method, headers, body: body ? JSON.stringify(body) : undefined });
       text = await res.text();
     } catch {
-      throw new ApiError('Немає зʼєднання з сайтом. Перевірте інтернет і адресу магазину.');
+      logError('network', `${method} ${path}`); throw new ApiError('Немає зʼєднання з сайтом. Перевірте інтернет і адресу магазину.');
     } finally { reqDone(); }
     // хостинг тимчасово обмежує частоту запитів — чекаємо і пробуємо ще (лише для читання)
     if ([429, 502, 503, 504].includes(res.status) && !isWrite && attempt < 3) {
@@ -170,6 +215,7 @@ async function api(path, { method = 'GET', body, params = {} } = {}) {
     if ([429, 502, 503, 504].includes(res.status) && !data?.message) {
       msg = `Сайт тимчасово не відповідає (${res.status}).` + serverHint(res, text);
     }
+    logError(`API ${res.status}`, `${method} ${path}: ${msg}`);
     throw new ApiError(msg);
   }
   if (data === null && text) throw new ApiError('Сайт повернув не JSON. Можливо, запит блокує захист сайту (кеш/фаєрвол).');
@@ -220,14 +266,46 @@ const badge = (slug) => `<span class="badge st-${esc(slug)}">${esc(statusName(sl
 let inventory = null;
 let inventoryAt = 0;
 let inventoryP = null;
+const PRODUCT_FIELDS = 'id,name,type,sku,status,price,regular_price,images,manage_stock,stock_quantity,stock_status,meta_data,global_unique_id,permalink,total_sales';
+const VARIATION_FIELDS = 'id,attributes,sku,price,regular_price,sale_price,manage_stock,stock_quantity,stock_status,image,meta_data,global_unique_id';
+function slimProduct(p) {
+  return {
+    id: p.id, name: p.name, type: p.type, sku: p.sku, status: p.status, price: p.price, permalink: p.permalink,
+    images: (p.images || []).slice(0, 1).map((i) => ({ src: i.src })),
+    meta_data: (p.meta_data || []).filter((m) => /^kolo_/.test(m.key)),
+  };
+}
+function saveInventoryCache() {
+  try { localStorage.setItem('kolo.inv', JSON.stringify({ at: inventoryAt, products: inventory.products.map(slimProduct), items: inventory.items })); }
+  catch { /* переповнення — не критично */ }
+}
+function readInventoryCache() {
+  try { const c = JSON.parse(localStorage.getItem('kolo.inv') || 'null'); if (c?.items) return c; } catch { /* */ }
+  return null;
+}
 async function loadInventory(force = false) {
-  if (!force && inventory && Date.now() - inventoryAt < 5 * 60 * 1000) return inventory;
+  if (!force && !inventory) {
+    // одразу показуємо збережене з минулого разу, свіже підтягуємо у фоні
+    const c = readInventoryCache();
+    if (c && Date.now() - c.at < 24 * 3600 * 1000) {
+      inventory = { products: c.products, items: c.items };
+      inventoryAt = c.at;
+    }
+  }
+  if (!force && inventory) {
+    const age = Date.now() - inventoryAt;
+    if (age < 5 * 60 * 1000) return inventory;
+    if (age < 24 * 3600 * 1000) { if (!inventoryP) fetchInventory().catch(() => {}); return inventory; }
+  }
+  return fetchInventory();
+}
+async function fetchInventory() {
   if (inventoryP) return inventoryP;
   inventoryP = (async () => {
-    const products = await apiAll('/products', { status: 'any', orderby: 'title', order: 'asc' });
+    const products = await apiAll('/products', { status: 'any', orderby: 'title', order: 'asc', _fields: PRODUCT_FIELDS });
     const items = [];
     const variable = products.filter((p) => p.type === 'variable');
-    const vars = await pool(variable, 2, (p) => apiAll(`/products/${p.id}/variations`).catch(() => []));
+    const vars = await pool(variable, 2, (p) => apiAll(`/products/${p.id}/variations`, { _fields: VARIATION_FIELDS }).catch(() => []));
     const varMap = new Map(variable.map((p, i) => [p.id, vars[i]]));
     for (const p of products) {
       if (p.type === 'variable') {
@@ -253,11 +331,12 @@ async function loadInventory(force = false) {
     }
     inventory = { products, items };
     inventoryAt = Date.now();
+    saveInventoryCache();
     return inventory;
   })();
   try { return await inventoryP; } finally { inventoryP = null; }
 }
-const invalidateInventory = () => { inventoryAt = 0; };
+const invalidateInventory = () => { inventoryAt = 0; try { localStorage.removeItem('kolo.inv'); } catch { /* */ } };
 const itemByIds = (inv, pid, vid) => inv.items.find((i) => i.productId === Number(pid) && (vid ? i.variationId === Number(vid) : !i.variationId));
 const itemTitle = (it) => it.label ? `${it.product} — ${it.label}` : it.product;
 function isLow(it, thr = Settings.load().lowStock) {

@@ -270,3 +270,8 @@ body.no-money .money { display: none !important; }
 .btn.big { padding: 18px; font-size: 17px; }
 label.item { cursor: pointer; }
 .tap { cursor: pointer; }
+
+/* ---- v1.3 ---- */
+.tile.wide { width: 100%; flex-direction: row; align-items: center; gap: 12px; margin-bottom: 12px; }
+.tile.wide span { font-size: 22px; }
+.fc-need { color: var(--accent); font-size: 17px; }

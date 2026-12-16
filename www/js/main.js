@@ -38,6 +38,7 @@ if (P.App) {
 }
 
 (async () => {
+  await initSecrets();
   await requireUnlock();
   showTab(Settings.ok() ? 'dashboard' : 'settings');
   if (Settings.ok()) {

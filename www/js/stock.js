@@ -15,6 +15,7 @@ TABS.stock = function () {
       <button class="tile" id="sCount"><span>📋</span>Інвентаризація</button>
       <button class="tile" id="sLabels"><span>🏷</span>QR-наклейки</button>
     </div>
+    <button class="tile wide" id="sFc"><span>📈</span>Прогноз закупівлі — що і скільки замовити</button>
     <div class="card" style="padding:0"><div class="row between" style="padding:14px 14px 4px"><h2 style="margin:0">Закінчується</h2><span class="muted small">≤ ${Settings.load().lowStock} шт</span></div>
       <div id="sLow"><div class="loading"></div></div></div>`;
   $('#sIn').onclick = () => { stockMode = 'in'; push('Прихід партії', () => renderStockPick()); };
@@ -22,6 +23,7 @@ TABS.stock = function () {
   $('#sLog').onclick = () => push('Журнал складу', renderStockLog);
   $('#sCount').onclick = () => push('Інвентаризація', renderStocktake);
   $('#sLabels').onclick = () => push('QR-наклейки', renderLabels);
+  $('#sFc').onclick = () => push('Прогноз закупівлі', renderForecast);
   $('#sScan').onclick = async () => {
     const code = await scanCode();
     if (!code) return;
