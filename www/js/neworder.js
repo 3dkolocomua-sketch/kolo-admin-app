@@ -59,7 +59,7 @@ async function renderNewOrder(pre = {}) {
     $('#noSum').textContent = st.items.length ? money(sum) : '';
     $('#noItems').innerHTML = st.items.length ? st.items.map((i, k) => {
       const lack = i.manage_stock && Number(i.stock_quantity) < i.qty;
-      return `<div class="item"><div class="grow"><div class="title small">${esc(itemTitle(i))}</div>
+      return `<div class="item"><div class="grow"><div class="title small">${itemDot(i)}${esc(itemTitle(i))}</div>
         <div class="small"><span class="money muted">${money(i.price)} · </span>${lack ? `<span class="stock-out">на складі ${Number(i.stock_quantity)}</span>` : `<span class="muted">${i.manage_stock ? `на складі ${Number(i.stock_quantity)}` : ''}</span>`}</div></div>
         <div class="stepper"><button data-k="${k}" data-d="-1">−</button><b class="cnt">${i.qty}</b><button data-k="${k}" data-d="1">+</button></div></div>`;
     }).join('') : '<div class="empty small" style="padding:16px">Товари не додано</div>';
@@ -82,7 +82,7 @@ async function renderNewOrder(pre = {}) {
     const draw = (q = '') => {
       const s = q.toLowerCase();
       const list = inv.items.filter((i) => !s || itemTitle(i).toLowerCase().includes(s) || i.sku.toLowerCase().includes(s)).slice(0, 80);
-      $('#pkList').innerHTML = list.map((i) => `<div class="item tap" data-key="${esc(i.key)}"><div class="grow"><div class="small title">${esc(itemTitle(i))}</div>
+      $('#pkList').innerHTML = list.map((i) => `<div class="item tap" data-key="${esc(i.key)}"><div class="grow"><div class="small title">${itemDot(i)}${esc(itemTitle(i))}</div>
         <div class="small"><span class="muted money">${money(i.price)} · </span>${stockLabel(i)}</div></div></div>`).join('') || '<div class="empty">Нічого</div>';
       $$('[data-key]', $('#pkList')).forEach((r) => r.onclick = () => { addItem(inv.items.find((i) => i.key === r.dataset.key)); toast('Додано'); });
     };

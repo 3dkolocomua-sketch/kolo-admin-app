@@ -40,8 +40,8 @@ TABS.stock = function () {
 
 function lowRows(items) {
   return items.map((it) => `<div class="item tap" data-pid="${it.productId}" data-key="${esc(it.key)}">
-    <div class="thumb" style="${it.image ? `background-image:url('${esc(it.image)}')` : ''}"></div>
-    <div class="grow"><div class="title small ellipsis">${esc(it.product)}</div><div class="muted small">${esc(it.label || it.sku)}</div></div>
+    ${itemDot(it, 30)}
+    <div class="grow"><div class="title small ellipsis">${esc(it.label || it.product)}</div><div class="muted small">${esc(it.label ? it.product : it.sku)}</div></div>
     <div class="small">${stockLabel(it)}</div></div>`).join('');
 }
 function bindLowRows(el) {
@@ -108,7 +108,7 @@ async function renderStockMove(productId, focusKey = null) {
           const cur = i.manage_stock ? Number(i.stock_quantity || 0) : null;
           const next = cur === null ? (isIn ? d : null) : cur + (isIn ? d : -d);
           return `<div class="item ${i.key === focusKey ? 'focus' : ''}">
-            <div class="grow"><div class="title small">${esc(i.label || p.name)}</div>
+            <div class="grow"><div class="title small">${itemDot(i)}${esc(i.label || p.name)}</div>
               <div class="muted small">${cur === null ? 'облік не ведеться' : `зараз ${cur}`}${d && next !== null ? ` → <b class="${next < 0 ? 'stock-out' : ''}">${next}</b>` : ''}</div></div>
             <div class="stepper"><button data-k="${esc(i.key)}" data-d="-1">−</button>
               <input type="number" inputmode="numeric" data-in="${esc(i.key)}" value="${d}">

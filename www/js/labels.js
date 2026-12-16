@@ -106,7 +106,7 @@ async function renderLabels() {
       const list = inv.items.filter((i) => !s || itemTitle(i).toLowerCase().includes(s) || i.sku.toLowerCase().includes(s));
       const total = [...qty.values()].reduce((a, b) => a + b, 0);
       $('#lbList').innerHTML = list.map((i) => `<div class="item">
-        <div class="grow"><div class="title small">${esc(itemTitle(i))}</div><div class="muted small">${esc(labelCode(i))}${i.manage_stock ? ` · на складі ${Number(i.stock_quantity)}` : ''}</div></div>
+        <div class="grow"><div class="title small">${itemDot(i)}${esc(itemTitle(i))}</div><div class="muted small">${esc(labelCode(i))}${i.manage_stock ? ` · на складі ${Number(i.stock_quantity)}` : ''}</div></div>
         <div class="stepper"><button data-k="${esc(i.key)}" data-d="-1">−</button><b class="cnt">${qty.get(i.key) || 0}</b><button data-k="${esc(i.key)}" data-d="1">+</button></div></div>`).join('') || '<div class="empty">Нічого не знайдено</div>';
       $('#lbMake').textContent = total ? `Створити PDF (${total} шт)` : 'Оберіть товари';
       $('#lbMake').disabled = !total;

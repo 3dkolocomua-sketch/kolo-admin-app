@@ -165,7 +165,7 @@ async function renderOrder(id) {
         ${(o.line_items || []).map((i) => `
           <div class="item">
             <div class="thumb" style="${i.image?.src ? `background-image:url('${esc(i.image.src)}')` : ''}"></div>
-            <div class="grow"><div class="title small">${esc(i.name)}</div>
+            <div class="grow"><div class="title small">${lineDot(i)}${esc(i.name)}</div>
               <div class="muted small">${i.sku ? `${esc(i.sku)} · ` : ''}${i.quantity} шт<span class="money"> × ${money(i.price, o.currency)}</span></div></div>
             <div class="price money">${money(i.total, o.currency)}</div>
           </div>`).join('')}
@@ -225,7 +225,7 @@ async function renderOrder(id) {
 
 /* Збірка замовлення: відмічаємо позиції сканером або вручну */
 function renderAssembly(o) {
-  const lines = (o.line_items || []).map((i) => ({ id: i.id, name: i.name, sku: i.sku || '', need: Number(i.quantity), got: 0, img: i.image?.src }));
+  const lines = (o.line_items || []).map((i) => ({ id: i.id, name: i.name, color: lineColor(i), sku: i.sku || '', need: Number(i.quantity), got: 0, img: i.image?.src }));
   const draw = () => {
     const doneAll = lines.every((l) => l.got >= l.need);
     view.innerHTML = `
@@ -233,7 +233,7 @@ function renderAssembly(o) {
       <div class="list mt">${lines.map((l, k) => `
         <div class="item ${l.got >= l.need ? 'ok-line' : ''}">
           <div class="thumb" style="${l.img ? `background-image:url('${esc(l.img)}')` : ''}"></div>
-          <div class="grow"><div class="title small">${esc(l.name)}</div><div class="muted small">${esc(l.sku)}</div></div>
+          <div class="grow"><div class="title small">${dot(l.color)}${esc(l.name)}</div><div class="muted small">${esc(l.sku)}</div></div>
           <div class="stepper"><button data-k="${k}" data-d="-1">−</button><b class="cnt ${l.got >= l.need ? 'stock-ok' : ''}">${l.got}/${l.need}</b><button data-k="${k}" data-d="1">+</button></div>
         </div>`).join('')}</div>
       <div class="card center ${doneAll ? '' : 'muted'}">${doneAll ? '✅ Усе зібрано' : `Залишилось: ${lines.reduce((a, l) => a + Math.max(0, l.need - l.got), 0)} шт`}</div>

@@ -153,23 +153,28 @@ async function loadVariations(p, focusVar) {
     box.innerHTML = all.map((v) => {
       const label = (v.attributes || []).map((a) => a.option).join(' · ') || `#${v.id}`;
       return `<div class="var ${v.id === focusVar ? 'focus' : ''}" data-var="${v.id}">
-        <div class="row between"><div class="name">${esc(label)}</div><div class="small">${stockLabel(v)}</div></div>
+        <div class="row between"><div class="name">${dot(metaVal(v, 'kolo_color') || colorFromText(label))}${esc(label)}</div><div class="small">${stockLabel(v)}</div></div>
         ${v.sku ? `<div class="muted small" style="margin:-4px 0 8px">${esc(v.sku)}</div>` : ''}
         <div class="btns money">
           <div class="field" style="margin:0"><label>Ціна, ₴</label><input class="price" type="number" inputmode="decimal" data-f="reg" value="${esc(v.regular_price)}"></div>
           <div class="field" style="margin:0"><label>Знижка, ₴</label><input class="price" type="number" inputmode="decimal" data-f="sale" value="${esc(v.sale_price)}" placeholder="—"></div>
         </div>
+        ${can('prices') ? `<div class="field mt" style="margin-bottom:0"><label>Колір котушки</label><div class="row" style="gap:8px">${dot(metaVal(v, 'kolo_color') || colorFromText(label), 22)}<input type="color" data-f="color" value="${esc(metaVal(v, 'kolo_color') || (colorFromText(label) && colorFromText(label) !== 'clear' ? colorFromText(label) : '#cccccc'))}" style="width:60px;height:36px;padding:2px"><span class="muted small">${metaVal(v, 'kolo_color') ? 'задано вручну' : 'визначено з назви'}</span></div></div>` : ''}
         ${can('cost') ? `<div class="field mt" style="margin-bottom:0"><label>Собівартість, ₴</label><input class="price" type="number" inputmode="decimal" data-f="cost" value="${esc(metaVal(v, 'kolo_cost') || '')}" placeholder="—"></div>` : ''}
         <div class="mt">${stockEditor('v' + v.id, v)}</div>
         <button class="btn small dark mt" data-save style="width:100%">Зберегти варіацію</button></div>`;
     }).join('');
     $$('[data-var]', box).forEach((row) => {
       const vid = row.dataset.var;
+      const ci = $('[data-f=color]', row); if (ci) ci.oninput = () => { ci.dataset.touched = '1'; };
       bindStockEditor(row, 'v' + vid);
       $('[data-save]', row).onclick = async (e) => {
         const btn = e.currentTarget; btn.disabled = true;
         try {
-          await api(`/products/${p.id}/variations/${vid}`, { method: 'PUT', body: { ...(can('prices') ? { regular_price: $('[data-f=reg]', row).value, sale_price: $('[data-f=sale]', row).value } : {}), ...(can('cost') ? { meta_data: [{ key: 'kolo_cost', value: $('[data-f=cost]', row).value }] } : {}), ...readStock(row, 'v' + vid) } });
+          await api(`/products/${p.id}/variations/${vid}`, { method: 'PUT', body: { ...(can('prices') ? { regular_price: $('[data-f=reg]', row).value, sale_price: $('[data-f=sale]', row).value } : {}), meta_data: [
+            ...(can('cost') ? [{ key: 'kolo_cost', value: $('[data-f=cost]', row).value }] : []),
+            ...(can('prices') && $('[data-f=color]', row).dataset.touched ? [{ key: 'kolo_color', value: $('[data-f=color]', row).value }] : []),
+          ], ...readStock(row, 'v' + vid) } });
           invalidateInventory(); toast('Варіацію збережено');
         } catch (err) { toast(err.message, true); }
         btn.disabled = false;

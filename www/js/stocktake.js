@@ -34,7 +34,7 @@ async function renderStocktake() {
           const n = st.counts[i.key];
           const sys = i.manage_stock ? Number(i.stock_quantity || 0) : null;
           const diff = n === undefined || sys === null ? null : n - sys;
-          return `<div class="item"><div class="grow"><div class="title small">${esc(itemTitle(i))}</div>
+          return `<div class="item"><div class="grow"><div class="title small">${itemDot(i)}${esc(itemTitle(i))}</div>
             <div class="small muted">на сайті ${sys ?? '—'}${diff ? ` · <b class="${diff > 0 ? 'stock-ok' : 'stock-out'}">${diff > 0 ? '+' : ''}${diff}</b>` : diff === 0 ? ' · <span class="stock-ok">✓</span>' : ''}</div></div>
             <div class="stepper"><button data-k="${esc(i.key)}" data-d="-1">−</button><b class="cnt">${n ?? '·'}</b><button data-k="${esc(i.key)}" data-d="1">+</button></div></div>`;
         }).join('')}</div>
@@ -51,7 +51,7 @@ async function renderStocktake() {
         st.counts[it.key] = (st.counts[it.key] || 0) + 1;
         Count.save(st);
         navigator.vibrate?.(40);
-        last = `✓ <b>${esc(itemTitle(it))}</b> — ${st.counts[it.key]} шт`;
+        last = `✓ <b>${itemDot(it)}${esc(itemTitle(it))}</b> — ${st.counts[it.key]} шт`;
         draw();
       };
       $('#stCancel').onclick = () => { if (confirm('Скасувати інвентаризацію? Пораховане буде втрачено.')) { Count.clear(); back(); } };
@@ -72,7 +72,7 @@ function renderStocktakeDiff(scoped, st) {
     const diffs = build(zero);
     view.innerHTML = `
       <label class="check"><input type="checkbox" id="sdZero" ${zero ? 'checked' : ''}> Не скановані позиції — це 0 шт</label>
-      ${diffs.length ? `<div class="list">${diffs.map((d) => `<div class="item"><div class="grow"><div class="title small">${esc(itemTitle(d.it))}</div>
+      ${diffs.length ? `<div class="list">${diffs.map((d) => `<div class="item"><div class="grow"><div class="title small">${itemDot(d.it)}${esc(itemTitle(d.it))}</div>
         <div class="small muted">на сайті ${d.sys ?? 'без обліку'} → фактично <b>${d.n}</b></div></div>
         <b class="${d.sys === null || d.n > d.sys ? 'stock-ok' : 'stock-out'}">${d.sys === null ? '' : (d.n - d.sys > 0 ? '+' : '') + (d.n - d.sys)}</b></div>`).join('')}</div>
         <button class="btn" id="sdApply">Виправити ${diffs.length} позицій на сайті</button>` : '<div class="empty">Розбіжностей немає 🎉</div><button class="btn" id="sdClose">Завершити</button>'}`;

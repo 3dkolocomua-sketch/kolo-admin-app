@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 
 const run = process.argv[2] || '1';
-const ver = `1.4.${run}`;
+const ver = `1.5.${run}`;
 const A = 'android';
 const edit = (file, fn) => {
   const p = path.join(A, file);

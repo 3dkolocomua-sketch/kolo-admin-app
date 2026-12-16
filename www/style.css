@@ -227,7 +227,7 @@ ol.steps li { margin-bottom: 6px; }
 .sq-btn { flex: none; width: 46px; height: 46px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); font-size: 20px; }
 .chart { width: 100%; height: 150px; display: block; }
 .chart .bar { fill: var(--soft2); }
-[data-theme="light"] .chart .bar { fill: #d9d3c8; }
+[data-theme="light"] .chart .bar { fill: #e2e2e2; }
 .chart .bar-now { fill: var(--accent); }
 .chart text { font-size: 9px; fill: var(--muted); }
 .toprow { margin-bottom: 9px; }
@@ -275,3 +275,26 @@ label.item { cursor: pointer; }
 .tile.wide { width: 100%; flex-direction: row; align-items: center; gap: 12px; margin-bottom: 12px; }
 .tile.wide span { font-size: 22px; }
 .fc-need { color: var(--accent); font-size: 17px; }
+
+/* ---- v1.5: варіант G «кольори філаменту» ---- */
+:root:not([data-theme="dark"]) { --bg: #fafafa; --line: #ececec; --soft: #f5f5f5; --soft2: #ebebeb; --seg: #efefef; }
+.topbar { background: var(--card); color: var(--ink); border-bottom: 1px solid var(--line); }
+.back, .icon-btn { background: var(--soft); color: var(--ink); }
+.back:active, .icon-btn:active { background: var(--soft2); }
+.card, .list, .stat, .tile { border: 1px solid var(--line); box-shadow: none; }
+.stat.accent { background: var(--card); color: var(--ink); }
+.stat.accent .l { color: var(--muted); }
+.stat.accent .v { color: var(--accent); }
+.cdot { display: inline-block; border-radius: 50%; margin-right: 8px; vertical-align: -3px; border: 1.5px solid rgba(0,0,0,.12); flex: none; }
+.cdot.none { background: transparent; border: 1.5px dashed #bdbdbd; }
+.cdot.clear { background: repeating-conic-gradient(#d8d8d8 0 25%, #fff 0 50%) 50% / 6px 6px; }
+[data-theme="dark"] .cdot { border-color: rgba(255,255,255,.22); }
+.cstrip { display: flex; gap: 3px; height: 12px; margin: 10px 0 8px; }
+.cstrip span { border-radius: 4px; min-width: 5px; border: 1px solid rgba(0,0,0,.07); }
+.crow { display: flex; align-items: center; gap: 4px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.crow:last-child { border-bottom: 0; }
+.crow b { margin-left: 8px; }
+.cleft { min-width: 74px; text-align: right; margin-left: 8px; }
+.item > .cdot { margin-right: 0; }
+.chart .bar { fill: #e2e2e2; }
+[data-theme="dark"] .cstrip span { border-color: rgba(255,255,255,.25); }

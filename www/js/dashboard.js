@@ -25,6 +25,8 @@ TABS.dashboard = async function () {
     <div class="seg money" id="period">
       <button data-p="today">Сьогодні</button><button data-p="week">7 днів</button><button data-p="month">30 днів</button>
     </div>
+    <div class="card" id="colorCard"><div class="row between"><h2 style="margin:0">Продано за кольорами</h2><span class="muted small" id="topSub"></span></div>
+      <div id="dashTop"><div class="loading"></div></div></div>
     <div id="dashStats" class="money"><div class="loading">Завантаження…</div></div>
     <div class="card money"><h2>Продажі по днях</h2><div id="dashChart"><div class="loading"></div></div></div>
     <div class="card" style="padding:0">
@@ -36,7 +38,7 @@ TABS.dashboard = async function () {
     ${can('cost') ? '<div class="card" id="profitCard"><h2>Прибуток <span class="sub">за період</span></h2><div id="dashProfit"><div class="loading"></div></div></div>' : ''}
     <div class="card"><h2>Статуси замовлень</h2><div class="chips wrap" id="dashStatuses"></div></div>
     <div class="card" id="lowCard"><h2>Закінчується <span class="sub">≤ ${Settings.load().lowStock} шт</span></h2><div id="dashLow"><div class="loading"></div></div></div>
-    <div class="card"><h2>Топ продажів <span class="sub" id="topSub"></span></h2><div id="dashTop"><div class="loading"></div></div></div>`;
+`;
   $$('#period button').forEach((b) => {
     b.classList.toggle('on', b.dataset.p === dashPeriod);
     b.onclick = () => { dashPeriod = b.dataset.p; TABS.dashboard(); };
@@ -86,7 +88,7 @@ TABS.dashboard = async function () {
   const lowP = Promise.allSettled([statsP, chartP, statusP, ordersP]).then(() => loadInventory()).then((inv) => {
     const low = inv.items.filter((it) => isLow(it)).sort((a, b) => Number(a.stock_quantity ?? -1) - Number(b.stock_quantity ?? -1));
     $('#dashLow').innerHTML = low.length
-      ? low.slice(0, 6).map((it) => `<div class="row between small" style="padding:5px 0"><span class="ellipsis grow">${esc(itemTitle(it))}</span>${stockLabel(it)}</div>`).join('')
+      ? low.slice(0, 6).map((it) => `<div class="row between small" style="padding:5px 0"><span class="ellipsis grow">${itemDot(it)}${esc(itemTitle(it))}</span>${stockLabel(it)}</div>`).join('')
         + (low.length > 6 ? `<button class="btn small ghost mt" id="lowAll" style="width:100%">Усі ${low.length} позицій</button>` : '')
       : '<div class="muted small">Усе в наявності 👍</div>';
     const b = $('#lowAll'); if (b) b.onclick = () => { showTab('stock'); openLowStock(); };
@@ -105,19 +107,27 @@ TABS.dashboard = async function () {
 
   const topP = Promise.allSettled([statsP, chartP, statusP, ordersP]).then(async () => {
     const orders = await apiAll('/orders', { status: 'processing,completed,on-hold', after: from.toISOString().slice(0, 10) + 'T00:00:00' }, 5);
+    const inv = await loadInventory().catch(() => null);
     const agg = new Map();
     for (const o of orders) for (const li of o.line_items || []) {
-      const k = li.name;
-      const a = agg.get(k) || { name: k, qty: 0, sum: 0 };
+      const k = li.variation_id ? `${li.product_id}:${li.variation_id}` : `${li.product_id}`;
+      const a = agg.get(k) || { name: li.name, qty: 0, sum: 0, hex: lineColor(li), it: inv ? itemByIds(inv, li.product_id, li.variation_id || null) : null };
       a.qty += Number(li.quantity || 0); a.sum += Number(li.total || 0);
       agg.set(k, a);
     }
-    const top = [...agg.values()].sort((a, b) => b.qty - a.qty).slice(0, 8);
-    $('#topSub').textContent = `${orders.length} зам.`;
-    const max = Math.max(1, ...top.map((t) => t.qty));
-    $('#dashTop').innerHTML = top.length ? top.map((t) => `
-      <div class="toprow"><div class="row between small"><span class="ellipsis grow">${esc(t.name)}</span><b>${t.qty} шт</b></div>
-      <div class="meter"><span style="width:${(t.qty / max) * 100}%"></span></div></div>`).join('') : '<div class="muted small">Продажів за період немає</div>';
+    const all = [...agg.values()].sort((a, b) => b.qty - a.qty);
+    const top = all.slice(0, 8);
+    const units = all.reduce((x, t) => x + t.qty, 0);
+    $('#topSub').textContent = units ? `${units} шт · ${orders.length} зам.` : '';
+    const short = (t) => {
+      const parts = String(t.name).split(/\s+[—-]\s+/);
+      const head = parts[0].split(/\s+/)[0];
+      return parts.length > 1 ? `${head} ${parts.slice(1).join(' ')}` : t.name;
+    };
+    $('#dashTop').innerHTML = top.length ? colorStrip(all.map((t) => ({ name: t.name, qty: t.qty, hex: t.it ? itemColor(t.it) : t.hex })))
+      + top.map((t) => `<div class="crow">${dot(t.it ? itemColor(t.it) : t.hex, 18)}<span class="grow ellipsis">${esc(short(t))}</span>
+        <b>${t.qty} шт</b>${t.it && t.it.manage_stock ? `<span class="small cleft ${isLow(t.it) ? 'stock-out' : 'muted'}">залишок ${Number(t.it.stock_quantity)}</span>` : ''}</div>`).join('')
+      : '<div class="muted small">Продажів за період ще немає</div>';
 
     if (can('cost') && $('#dashProfit')) {
       const inv = await loadInventory();

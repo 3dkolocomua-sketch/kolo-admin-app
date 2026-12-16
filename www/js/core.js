@@ -145,6 +145,10 @@ function applyTheme() {
   const t = Settings.load().theme;
   const dark = t === 'dark' || (t === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches);
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  if (isNative && P.StatusBar) {
+    P.StatusBar.setBackgroundColor({ color: dark ? '#191d24' : '#ffffff' }).catch(() => {});
+    P.StatusBar.setStyle({ style: dark ? P.StatusStyle.Dark : P.StatusStyle.Light }).catch(() => {});
+  }
 }
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
 
@@ -315,7 +319,7 @@ async function fetchInventory() {
             label: (v.attributes || []).map((a) => a.option).join(' · ') || `#${v.id}`,
             sku: v.sku || '', gtin: v.global_unique_id || '', manage_stock: v.manage_stock === true,
             stock_quantity: v.stock_quantity, stock_status: v.stock_status, price: v.price,
-            cost: Number(metaVal(v, 'kolo_cost') || metaVal(p, 'kolo_cost') || 0),
+            cost: Number(metaVal(v, 'kolo_cost') || metaVal(p, 'kolo_cost') || 0), color: metaVal(v, 'kolo_color') || '',
             image: v.image?.src || p.images?.[0]?.src || '',
           });
         }
@@ -324,7 +328,7 @@ async function fetchInventory() {
           key: `${p.id}`, productId: p.id, variationId: null, product: p.name, label: '',
           sku: p.sku || '', gtin: p.global_unique_id || '', manage_stock: !!p.manage_stock,
           stock_quantity: p.stock_quantity, stock_status: p.stock_status, price: p.price,
-          cost: Number(metaVal(p, 'kolo_cost') || 0),
+          cost: Number(metaVal(p, 'kolo_cost') || 0), color: metaVal(p, 'kolo_color') || '',
           image: p.images?.[0]?.src || '',
         });
       }

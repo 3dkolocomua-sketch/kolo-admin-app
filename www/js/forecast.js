@@ -56,7 +56,7 @@ async function renderForecast() {
         </div>
         <div class="chips"><button class="chip" data-f="need">Треба замовити</button><button class="chip" data-f="all">Усі позиції</button></div>
         ${list.length ? `<div class="list">${list.map((r) => `<div class="item">
-          <div class="grow"><div class="title small">${esc(itemTitle(r.it))}</div>
+          <div class="grow"><div class="title small">${itemDot(r.it)}${esc(itemTitle(r.it))}</div>
             <div class="small muted">залишок ${r.stock} · продано ${r.sold} за ${f.period} дн. · ${daysLabel(r.daysLeft)}</div></div>
           ${r.need ? `<b class="fc-need">+${r.need}</b>` : '<span class="muted small">ок</span>'}</div>`).join('')}</div>` : '<div class="empty">Нічого замовляти не треба 👍</div>'}
         ${total ? `<div class="card"><div class="row between"><b>Разом замовити</b><b>${total} шт</b></div>
